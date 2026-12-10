@@ -77,8 +77,8 @@ jobs:
         run: node scripts/validate-snapshot.ts dist/data/latest.json
       - name: Make sure no source maps are published
         run: |
-          if find dist -name '*.map' | grep -q .; then
-            echo "::error::dist にソースマップ (.map) があります"; find dist -name '*.map'; exit 1
+          if find dist -name '*.map' | grep -q . || grep -rlq 'sourceMappingURL' dist; then
+            echo "::error::dist にソースマップ (.map または参照コメント) があります"; grep -rl sourceMappingURL dist; find dist -name '*.map'; exit 1
           fi
       - name: Make sure the site never calls the Seoul API directly
         run: |

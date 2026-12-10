@@ -88,6 +88,30 @@ function localData(apiKey: string): Plugin {
   };
 }
 
+/**
+ * 配信物にソースマップへの参照を残さない。
+ * MapLibre の worker（?url で読み込むファイル）は末尾に sourceMappingURL コメントを持つが、
+ * .map 本体は配信しないので、コメントも消す。
+ */
+function stripSourceMapComments(): Plugin {
+  const RE = /\n?\/\/[#@] sourceMappingURL=[^\n]*\s*$/;
+  return {
+    name: 'strip-sourcemap-comments',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_opts, bundle) {
+      for (const f of Object.values(bundle)) {
+        if (!/\.(m?js|css)$/.test(f.fileName)) continue;
+        if (f.type === 'chunk') f.code = f.code.replace(RE, '\n');
+        else {
+          const src = typeof f.source === 'string' ? f.source : new TextDecoder().decode(f.source);
+          if (RE.test(src)) f.source = src.replace(RE, '\n');
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   return {
@@ -95,6 +119,7 @@ export default defineConfig(({ mode }) => {
     base: env.BASE_PATH || '/',
     plugins: [
       localData(env.SEOUL_API_KEY ?? ''),
+      stripSourceMapComments(),
       preact(),
       VitePWA({
         registerType: 'autoUpdate',
