@@ -1,0 +1,140 @@
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+import preact from '@preact/preset-vite';
+import { VitePWA } from 'vite-plugin-pwa';
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { collect, merge, CollectError } from './shared/collect.ts';
+import { AREA_CODES } from './shared/areas.ts';
+import { validateSnapshot } from './shared/validate.ts';
+import type { Snapshot } from './shared/types.ts';
+
+/**
+ * ローカル開発用: 本番（GitHub Actions → Pages）と同じ形の /data/latest.json を返す。
+ * 取得方法も本番と同じ（同時 3 件・間隔 300ms）。認証キーはこの Node プロセスでだけ使う。
+ */
+function localData(apiKey: string): Plugin {
+  const TTL = 15 * 60 * 1000;
+  const CACHE_FILE = '.cache/latest.json';
+  let snap: Snapshot | null = null;
+  let inflight: Promise<Snapshot> | null = null;
+  let lastError: string | null = null;
+
+  if (existsSync(CACHE_FILE)) {
+    try {
+      const c = JSON.parse(readFileSync(CACHE_FILE, 'utf8'));
+      if (!validateSnapshot(c).length) snap = c;
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function refresh(): Promise<Snapshot> {
+    const t0 = Date.now();
+    const { areas, failed, errors, requests } = await collect(apiKey, AREA_CODES);
+    const s = merge(areas, failed, snap, AREA_CODES);
+    mkdirSync('.cache', { recursive: true });
+    writeFileSync(CACHE_FILE, JSON.stringify(s));
+    console.log(
+      `[data] ${areas.length}/${AREA_CODES.length} エリア取得・${requests} リクエスト (${((Date.now() - t0) / 1000).toFixed(1)}s)` +
+        (failed.length ? `  失敗: ${errors.slice(0, 5).join(', ')}` : ''),
+    );
+    return s;
+  }
+
+  function ensureFresh(): Promise<Snapshot> | null {
+    const stale = !snap || Date.now() - Date.parse(snap.updatedAt) > TTL;
+    if (stale && !inflight) {
+      inflight = refresh()
+        .then((s) => {
+          snap = s;
+          lastError = null;
+          return s;
+        })
+        .catch((e) => {
+          lastError = e instanceof CollectError ? e.code : 'UNKNOWN';
+          console.error(`[data] 取得失敗: ${e instanceof Error ? e.message : e}`);
+          throw e;
+        })
+        .finally(() => {
+          inflight = null;
+        });
+    }
+    return inflight;
+  }
+
+  return {
+    name: 'local-data',
+    apply: 'serve',
+    configureServer(server) {
+      if (!apiKey) console.warn('\n[data] SEOUL_API_KEY が .env にありません。\n');
+      else ensureFresh()?.catch(() => {});
+      server.middlewares.use('/data/latest.json', async (_req, res) => {
+        res.setHeader('content-type', 'application/json; charset=utf-8');
+        res.setHeader('cache-control', 'no-store');
+        if (!apiKey) {
+          res.statusCode = 503;
+          res.end(JSON.stringify({ error: 'NO_KEY' }));
+          return;
+        }
+        const p = ensureFresh();
+        if (!snap && p) await p.catch(() => {});
+        if (!snap) {
+          res.statusCode = 502;
+          res.end(JSON.stringify({ error: lastError ?? 'UNAVAILABLE' }));
+          return;
+        }
+        res.end(JSON.stringify(snap));
+      });
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  return {
+    // GitHub Pages の公開パス（組織サイトなら "/"、プロジェクトサイトなら "/<repo>/"）
+    base: env.BASE_PATH || '/',
+    plugins: [
+      localData(env.SEOUL_API_KEY ?? ''),
+      preact(),
+      VitePWA({
+        registerType: 'autoUpdate',
+        injectRegister: 'auto',
+        includeAssets: ['icons/*.png', 'icons/*.svg'],
+        manifest: {
+          name: 'ソウル混雑予報',
+          short_name: 'ソウル混雑',
+          description: 'ソウル主要121か所のいまの混雑と12時間先までの予報',
+          lang: 'ja',
+          start_url: '.',
+          scope: '.',
+          display: 'standalone',
+          background_color: '#F7F7F2',
+          theme_color: '#23936F',
+          icons: [
+            { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+            { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+            { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          ],
+        },
+        workbox: {
+          globPatterns: ['**/*.{js,mjs,css,html,svg,png,geojson}'],
+          navigateFallbackDenylist: [/\/data\//],
+          runtimeCaching: [
+            {
+              urlPattern: ({ url }) => url.pathname.endsWith('/data/latest.json'),
+              handler: 'NetworkFirst',
+              options: { cacheName: 'snapshot', networkTimeoutSeconds: 6, expiration: { maxEntries: 2 } },
+            },
+            {
+              urlPattern: ({ request }) => request.destination === 'font',
+              handler: 'CacheFirst',
+              options: { cacheName: 'fonts', expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 365 } },
+            },
+          ],
+        },
+      }),
+    ],
+    server: { port: 5173, strictPort: true },
+    build: { target: 'es2022', sourcemap: false },
+  };
+});

@@ -1,0 +1,48 @@
+name: Keep scheduled workflows enabled
+
+# 公開リポジトリでは 60 日間リポジトリに動きがないと予約実行が自動で止まる（GitHub 公式ドキュメント）。
+# 月 1 回、(1) GitHub API で予約ワークフローを有効化し直し、(2) 小さなファイルを 1 行更新してコミットする。
+# 外部 Action は使わない。
+on:
+  schedule:
+    - cron: '43 3 1 * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
+
+jobs:
+  enable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Re-enable scheduled workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh workflow enable deploy.yml -R "$REPO"
+          gh workflow enable keepalive.yml -R "$REPO"
+          gh workflow list -R "$REPO"
+
+  commit:
+    # 書き込み権限はこのジョブだけ。.github/keepalive.txt の日付を書き換えるだけ
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Commit a one-line activity marker
+        run: |
+          date -u +"last keepalive: %Y-%m-%dT%H:%M:%SZ" > .github/keepalive.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .github/keepalive.txt
+          git commit -m 'chore: keepalive' || { echo 'no change'; exit 0; }
+          git push

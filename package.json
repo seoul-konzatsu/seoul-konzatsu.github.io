@@ -1,0 +1,35 @@
+{
+  "name": "seoul-konzatsu",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "ソウル混雑予報 — ソウル特別市リアルタイム都市データの混雑度PWA",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json",
+    "geojson": "node scripts/build-geojson.ts data-src/areas",
+    "icons": "node scripts/make-icons.ts",
+    "collect": "node --env-file=.env scripts/collect-snapshot.ts dist/data/latest.json",
+    "validate": "node scripts/validate-snapshot.ts dist/data/latest.json"
+  },
+  "dependencies": {
+    "@fontsource/noto-sans-jp": "5.3.2",
+    "@supabase/supabase-js": "2.120.0",
+    "maplibre-gl": "6.21.0",
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "2.10.6",
+    "@types/geojson": "7946.0.16",
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vite-plugin-pwa": "2.0.0"
+  },
+  "license": "UNLICENSED"
+}

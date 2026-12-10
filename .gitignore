@@ -1,0 +1,28 @@
+# 依存・ビルド
+node_modules/
+dist/
+dev-dist/
+.wrangler/
+.cache/
+
+# 秘密情報（絶対にコミットしない）
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+
+# 元データ（再生成可能）
+data-src/
+
+# OS / エディタ
+.DS_Store
+Thumbs.db
+.vscode/
+*.log
+
+# ローカル専用設定
+.claude/
+
+# 検収用スクリーンショット（ローカルのみ）
+docs/screenshots/
