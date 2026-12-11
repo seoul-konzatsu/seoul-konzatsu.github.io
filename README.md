@@ -4,8 +4,9 @@
 
 ## しくみ
 
-- GitHub Actions（`.github/workflows/deploy.yml`）が15分ごとにソウル市 API から121か所を取得し、
-  `data/latest.json` と一緒にサイトを GitHub Pages へ配信する。
+- GitHub Actions（`.github/workflows/deploy.yml` → `round.yml`）が、1 回の実行の中で
+  「収集 → 検証 → GitHub Pages へ配信」を15分おきに最大8回くり返す。cron は実行を始めるきっかけ。
+- ソウル市 API は15分に1回（121か所）まで。新しい実行が来たら、前の実行は配信を終えたところで引き継ぐ。
 - ブラウザはソウル市 API を呼ばず、配信された `data/latest.json` だけを5分ごとに読み直す。
 - 認証キーを使うのは収集ジョブだけ。
 

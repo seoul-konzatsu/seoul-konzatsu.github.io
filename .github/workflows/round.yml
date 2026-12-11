@@ -1,0 +1,152 @@
+name: Collect and deploy (one round)
+
+# deploy.yml から 1 回分として呼ばれる。順番待ち → 収集 → ビルド・検証 → 配信 → 後片付け
+on:
+  workflow_call:
+    inputs:
+      round:
+        type: number
+        required: true
+      run_started:
+        type: string
+        required: true
+    secrets:
+      SEOUL_API_KEY:
+        required: true
+
+permissions: {}
+
+jobs:
+  turn:
+    # 前回の収集開始から 15 分たつまで待つ。新しい実行が来ていれば go=false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+    outputs:
+      go: ${{ steps.wait.outputs.go }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - id: wait
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_STARTED: ${{ inputs.run_started }}
+          INTERVAL_MIN: '15'
+          BUDGET_MIN: '110'
+        run: node scripts/wait-turn.ts
+
+  collect:
+    # 認証キーを使うのはこのジョブだけ
+    needs: turn
+    if: needs.turn.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Collect
+        env:
+          SEOUL_API_KEY: ${{ secrets.SEOUL_API_KEY }}
+          PREV_URL: ${{ vars.SITE_URL }}data/latest.json
+        run: node scripts/collect-snapshot.ts out/latest.json
+      - name: Make sure the key is not in the output
+        env:
+          SEOUL_API_KEY: ${{ secrets.SEOUL_API_KEY }}
+        run: |
+          if grep -rqF -- "$SEOUL_API_KEY" out/; then
+            echo "::error::認証キーが出力に含まれています"; exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snapshot-${{ inputs.round }}
+          path: out/latest.json
+          retention-days: 1
+          if-no-files-found: error
+
+  build:
+    needs: collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Build site
+        env:
+          BASE_PATH: ${{ vars.BASE_PATH || '/' }}
+        run: npx vite build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: snapshot-${{ inputs.round }}
+          path: dist/data
+      - name: Validate data
+        run: node scripts/validate-snapshot.ts dist/data/latest.json
+      - name: Make sure no source maps are published
+        run: |
+          if find dist -name '*.map' | grep -q . || grep -rlq 'sourceMappingURL' dist; then
+            echo "::error::dist にソースマップ (.map または参照コメント) があります"; grep -rl sourceMappingURL dist; find dist -name '*.map'; exit 1
+          fi
+      - name: Make sure the site never calls the Seoul API directly
+        run: |
+          if grep -rq "openapi.seoul.go.kr" dist/; then
+            echo "::error::dist にソウル市 API の URL が含まれています"; exit 1
+          fi
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist
+          name: github-pages-${{ inputs.round }}
+          retention-days: 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: github-pages-${{ inputs.round }}
+
+  cleanup:
+    # この回の artifact を消す（保存容量を増やさない）。配信の成否に関係なく実行
+    needs: [collect, build, deploy]
+    if: always() && needs.collect.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          ROUND: ${{ inputs.round }}
+        run: |
+          ids=$(gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts?per_page=100" \
+            --jq ".artifacts[] | select(.name == \"snapshot-$ROUND\" or .name == \"github-pages-$ROUND\") | .id")
+          for id in $ids; do gh api -X DELETE "repos/$REPO/actions/artifacts/$id" && echo "deleted artifact $id"; done
