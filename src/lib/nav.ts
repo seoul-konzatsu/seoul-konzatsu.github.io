@@ -6,7 +6,8 @@ export type Route =
   | { name: 'share'; code: string }
   | { name: 'taxiPlace'; id: string }
   | { name: 'my' }
-  | { name: 'naverPaste'; hotel: boolean };
+  | { name: 'naverPaste' }
+  | { name: 'licenses' };
 
 const isCode = (s?: string) => !!s && /^POI\d{3}$/.test(s);
 const isId = (s?: string) => !!s && /^[a-z0-9]{6,20}$/.test(s);
@@ -15,13 +16,16 @@ export function parseHash(hash = location.hash): Route {
   const [path, query = ''] = hash.replace(/^#\/?/, '').split('?');
   const [seg, a, b] = path.split('/');
   if (seg === 'map') return { name: 'map' };
+  if (seg === 'licenses') return { name: 'licenses' };
   if (seg === 'a' && isCode(a)) return { name: 'area', code: a };
   if (seg === 'share' && isCode(a)) return { name: 'share', code: a };
   // 旧 URL: 121 か所の「韓国語で見せる」は廃止。詳細画面を開く
   if (seg === 'taxi' && isCode(a)) return { name: 'area', code: a };
   if (seg === 'taxi' && a === 'p' && isId(b)) return { name: 'taxiPlace', id: b };
   // 登録は NAVER Map からの貼り付けだけ。旧 URL（#/my/new）も貼り付け画面へ
-  if (seg === 'my' && (a === 'naver' || a === 'new')) return { name: 'naverPaste', hotel: new URLSearchParams(query).get('hotel') === '1' };
+  // 旧「ホテルへ」タブの URL（#/my/naver?hotel=1）はマイ行き先へ（ホテルはそこにいちばん上に出る）
+  if (seg === 'my' && a === 'naver' && new URLSearchParams(query).get('hotel') === '1') return { name: 'my' };
+  if (seg === 'my' && (a === 'naver' || a === 'new')) return { name: 'naverPaste' };
   if (seg === 'my') return { name: 'my' };
   return { name: 'home' };
 }

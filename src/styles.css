@@ -486,10 +486,6 @@ input {
 .calm p {
   font-weight: 700;
 }
-.ko-name {
-  font-size: var(--fs-title);
-  font-weight: 700;
-}
 
 /* ---- 予報グラフ ---- */
 .fc {
@@ -878,7 +874,9 @@ input {
   max-width: 480px;
   transform: translateX(-50%);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* 項目の数に合わせて等幅（3 つでも 4 つでも） */
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   padding-bottom: var(--safe-b);
   background: var(--surface);
   border-top: 1px solid var(--line);
@@ -1212,7 +1210,8 @@ input {
 }
 .actions {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  /* いまは 2 つ。3 つ目の機能が入ったら repeat(3, 1fr) に */
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
 }
 .actions a,
@@ -1288,4 +1287,130 @@ input {
   background: #ddefd8;
   color: var(--ink);
   font-size: 12px;
+}
+
+/* いま◯か所がゆったり（定番スポットの上の 1 行） */
+.calm-sum {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* 困ったときの電話 */
+.calls {
+  margin-top: 20px;
+}
+.calls ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.calls li + li {
+  border-top: 1px solid var(--line);
+}
+.calls a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 12px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.calls a svg {
+  flex: none;
+  color: var(--brand);
+}
+.calls-name {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-weight: 700;
+}
+.calls-note {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--sub);
+}
+.calls-num {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--brand);
+}
+
+/* マイ行き先: ホテルの固定カード */
+.hotel-card {
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--brand);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.hotel-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: var(--fs-sec);
+  color: var(--brand);
+}
+.hotel-name {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.hotel-addr {
+  margin: 2px 0 10px;
+  font-size: 16px;
+  word-break: keep-all;
+}
+.hotel-card .meta {
+  margin: 0 0 10px;
+}
+.hotel-del {
+  margin-top: 4px;
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.my-add {
+  margin-bottom: 4px;
+}
+
+/* ライセンス・データ出典 */
+.lic p {
+  margin: 0 0 8px;
+}
+.lic-list {
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: 13px;
+}
+.lic details {
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.lic summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.lic pre {
+  margin: 0;
+  padding: 0 12px 12px;
+  max-height: 360px;
+  overflow: auto;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
 }

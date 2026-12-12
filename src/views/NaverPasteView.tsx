@@ -20,11 +20,11 @@ const REASON: Record<FailReason, MsgKey> = {
   format: 'paste.why.format',
 };
 
-export function NaverPasteView({ hotel: hotelDefault = false }: { hotel?: boolean }) {
+export function NaverPasteView() {
   const [text, setText] = useState('');
   const [manual, setManual] = useState(false);
   const [clipMsg, setClipMsg] = useState<string | null>(null);
-  const [hotel, setHotel] = useState(hotelDefault);
+  const [hotel, setHotel] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const r = useMemo(() => (text.trim() ? convertShared(text) : null), [text]);
@@ -55,7 +55,7 @@ export function NaverPasteView({ hotel: hotelDefault = false }: { hotel?: boolea
     <div class="page">
       <Header />
       <main class="main">
-        <h1 class="page-title">{hotelDefault ? t('paste.titleHotel') : t('paste.title')}</h1>
+        <h1 class="page-title">{t('paste.title')}</h1>
 
         <section class="sec">
           <h2 class="sec-title">{t('paste.howTitle')}</h2>
@@ -91,7 +91,7 @@ export function NaverPasteView({ hotel: hotelDefault = false }: { hotel?: boolea
               rows={5}
               maxLength={1000}
               value={text}
-              placeholder={'[NAVER マップ]\nミソン屋\nソウル特別市 中区 明洞一街 54-6\nhttps://naver.me/…'}
+              placeholder={t('paste.placeholder')}
               onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
             />
           </label>
@@ -139,11 +139,6 @@ export function NaverPasteView({ hotel: hotelDefault = false }: { hotel?: boolea
           </div>
         )}
         <p class="meta local-note">{t('paste.localNote')}</p>
-        <p class="meta">
-          <a class="foot-link" href="./licenses.txt">
-            {t('source.licenses')}
-          </a>
-        </p>
         <button class="btn btn-text btn-wide" type="button" onClick={goBack}>
           {t('form.cancel')}
         </button>

@@ -2,9 +2,14 @@ import { AREA_BY_CODE } from '../../shared/areas.ts';
 import { deletePlace, hotelOf, placeLabel, usePlaces, type Place } from '../lib/places.ts';
 import { toggleSaved, useSaved } from '../lib/saved.ts';
 import { Header } from '../components/Header.tsx';
-import { IconChevronRight, IconCopy, IconTrash } from '../components/Icons.tsx';
+import { EmergencyCalls } from '../components/EmergencyCalls.tsx';
+import { IconBed, IconChevronRight, IconCopy, IconTrash } from '../components/Icons.tsx';
 import { t } from '../i18n/index.ts';
 
+/**
+ * マイ行き先: ホテル（いちばん上に固定）→ 貼り付けボタン（1 つだけ）→ 保存した行き先 → 追加したエリア → 困ったときの電話。
+ * ホテルかどうかは貼り付けの結果画面の「ホテルとして登録」で決める。
+ */
 export function MyView() {
   const places = usePlaces();
   const saved = useSaved();
@@ -15,25 +20,49 @@ export function MyView() {
     if (confirm(t('my.deleteConfirm', { name: placeLabel(p) }))) deletePlace(p.id);
   }
 
+  const addBtn = (
+    <a class="btn btn-ghost btn-s" href="#/my/naver">
+      <IconCopy />
+      {t('my.add')}
+    </a>
+  );
+
   return (
     <div class="page">
       <Header />
       <main class="main">
         <h1 class="page-title">{t('my.title')}</h1>
 
-        <section class="sec">
-          <h2 class="sec-title">{t('my.hotel')}</h2>
+        <section class="hotel-card" aria-labelledby="hotel-title">
+          <h2 id="hotel-title" class="hotel-head">
+            <IconBed />
+            {t('my.hotel')}
+          </h2>
           {hotel ? (
-            <ul class="rows">
-              <PlaceRow p={hotel} onDelete={() => del(hotel)} />
-            </ul>
+            <>
+              <p class="hotel-name">{placeLabel(hotel)}</p>
+              {(hotel.address || hotel.ko) && (
+                <p class="hotel-addr" lang="ko">
+                  {hotel.address || hotel.ko}
+                </p>
+              )}
+              <a class="btn btn-primary btn-wide" href={`#/taxi/p/${hotel.id}`}>
+                {t('show.short')}
+              </a>
+              <button class="btn btn-text hotel-del" type="button" onClick={() => del(hotel)}>
+                <IconTrash />
+                {t('my.hotelDelete')}
+              </button>
+            </>
           ) : (
-            <a class="btn btn-ghost btn-s" href="#/my/naver?hotel=1">
-              <IconCopy />
-              {t('my.addHotel')}
-            </a>
+            <>
+              <p class="meta">{t('my.hotelEmpty')}</p>
+              {addBtn}
+            </>
           )}
         </section>
+
+        {hotel && <div class="my-add">{addBtn}</div>}
 
         <section class="sec">
           <h2 class="sec-title">{t('my.places')}</h2>
@@ -46,10 +75,6 @@ export function MyView() {
           ) : (
             <p class="empty">{t('my.empty')}</p>
           )}
-          <a class="btn btn-ghost btn-s" href="#/my/naver">
-            <IconCopy />
-            {t('my.add')}
-          </a>
         </section>
 
         <section class="sec">
@@ -76,6 +101,8 @@ export function MyView() {
             <p class="empty">{t('my.areasEmpty')}</p>
           )}
         </section>
+
+        <EmergencyCalls />
         <p class="meta local-note">{t('my.localNote')}</p>
       </main>
     </div>

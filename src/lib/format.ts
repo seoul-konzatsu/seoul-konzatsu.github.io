@@ -24,11 +24,8 @@ export const kstDay = (iso: string | number) => ymd.format(new Date(iso));
 /** 「23時」 */
 export const fmtHour = (iso: string | number) => t('time.hour', { h: kstHour(iso) });
 
-/** 基準日（ソウル時間）より後の日付なら「明日」を付ける: 「明日10時」 */
-export function fmtWhen(iso: string | number, ref: string | number = Date.now()): string {
-  const h = fmtHour(iso);
-  return kstDay(iso) > kstDay(ref) ? `${t('time.tomorrow')}${h}` : h;
-}
+/** 基準日（ソウル時間）より後の日付なら「翌」を付ける: 「翌0時」（どの画面もこの表記にそろえる） */
+export const fmtWhen = (iso: string | number, ref: string | number = Date.now()) => fmtSpanHour(iso, ref);
 
 /** 時間帯の中の時刻: 基準日（ソウル時間）より後の日付なら「翌」を付ける: 「翌2時」 */
 /** 「16時」「翌4時」（いまの日付が基準） */
@@ -36,11 +33,15 @@ export const fmtSpanEnd = (iso: string | number, ref: string | number) => fmtSpa
 const fmtSpanHour = (iso: string | number, ref: string | number) =>
   kstDay(iso) > kstDay(ref) ? `${t('time.nextDay')}${fmtHour(iso)}` : fmtHour(iso);
 
-/** 「ゆったり」の時間帯の表記。いまから続くものは「いま〜23時」 */
-export function fmtCalm(r: { first: string; last: string; fromNow: boolean }, ref: string | number = Date.now()): string {
-  if (!r.fromNow) return fmtSpan(r.first, r.last, ref);
-  if (r.first === r.last) return t('time.now');
-  return `${t('time.now')}〜${fmtSpanHour(r.last, ref)}`;
+/**
+ * 「ゆったり」の時間帯の表記。予報のある範囲の中だけで言う（範囲の外の時刻は書かない）。
+ * 予報の最後まで続く: 「21時以降」「いまからずっと」 / 途中で終わる: 「21時〜23時」「いま〜23時」 / 1 時間だけ: 「21時」「いま」
+ */
+export function fmtCalm(r: { first: number; last: number; fromNow: boolean; toEnd: boolean }, ref: string | number = Date.now()): string {
+  const a = r.fromNow ? t('time.now') : fmtSpanHour(r.first, ref);
+  if (r.toEnd) return r.fromNow ? t('time.fromNowOn') : t('time.after', { h: a });
+  if (r.first === r.last) return a;
+  return `${a}〜${fmtSpanHour(r.last, ref)}`;
 }
 
 /** 時間帯の表記「23時〜翌2時」「翌1時〜3時」（いまの日付が基準）。同じ時刻なら「23時」 */

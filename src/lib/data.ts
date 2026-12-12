@@ -14,7 +14,6 @@ export const HIDE_MS = 180 * 60_000;
 /** サイト全体のデータがこれより古ければ上部に注意を出す */
 export const SITE_DELAY_MS = 45 * 60_000;
 /** 予報を見せる範囲（いまから） */
-export const FORECAST_SPAN_MS = 12 * 3600_000;
 
 export interface Point {
   state: 'ok' | 'stale';
@@ -73,51 +72,40 @@ export interface Bar {
   max: number;
 }
 
-/**
- * いまから 12 時間の予報（ソウル市の予報値そのまま）。
- * 予報は毎時ちょうど（例 23:00）の値なので、いまの時刻の 30 分前より後〜12 時間後までを使う。
- * データが古ければ本数が減る（作り足さない）。
- */
-export function forecastWindow(a: AreaNow | undefined, now = Date.now()): Bar[] {
-  if (!a || age(a, now) > HIDE_MS) return [];
-  const from = now - 30 * 60_000;
-  const to = now + FORECAST_SPAN_MS;
-  return a.fc.filter((f) => {
-    const ms = Date.parse(f.t);
-    return ms > from && ms <= to;
-  });
-}
-
 export interface CalmRange {
-  first: string;
-  last: string;
+  /** 「ゆったり」が始まる時間・最後の時間（どちらもマスの始まりの時刻） */
+  first: number;
+  last: number;
   /** いまの実測から続いている */
   fromNow: boolean;
+  /** データのある最後のマスまで続いている（その先はデータが無いので「以降」と言う） */
+  toEnd: boolean;
 }
 
 /**
- * 「ゆったり」が続く時間帯。いまの実測が「ゆったり」ならそこから始める。
- * 予報は毎時の値なので、続いている時刻をまとめるだけ（間を推測で埋めない）。
+ * 「ゆったり」が続く時間帯。12 時間のマス（hourCells）の中だけで数える。
+ * データの無いマスで区切り、推測で埋めない。
  */
-export function calmRanges(a: AreaNow | undefined, bars: Bar[], now = Date.now()): CalmRange[] {
-  const p = pointNow(a, now);
-  const out: CalmRange[] = [];
-  let cur: CalmRange | null = null;
-  if (p.state === 'ok' && !p.delayed && p.lvl === 0 && a) {
-    cur = { first: a.t, last: a.t, fromNow: true };
-    out.push(cur);
-  }
-  let prevMs = cur ? Date.parse(cur.first) : 0;
-  for (const b of bars) {
-    const ms = Date.parse(b.t);
-    if (b.lvl === 0 && cur && ms - prevMs <= 3600_000) cur.last = b.t;
-    else if (b.lvl === 0) {
-      cur = { first: b.t, last: b.t, fromNow: false };
-      out.push(cur);
+export function calmRanges(cells: HourCell[]): CalmRange[] {
+  let lastData = -1;
+  cells.forEach((c, i) => {
+    if (c.kind !== 'none') lastData = i;
+  });
+  type Run = CalmRange & { end: number };
+  const out: Run[] = [];
+  let cur: Run | null = null;
+  cells.forEach((c, i) => {
+    if (c.kind !== 'none' && c.lvl === 0) {
+      if (cur) {
+        cur.last = c.t;
+        cur.end = i;
+      } else {
+        cur = { first: c.t, last: c.t, fromNow: i === 0 && c.kind === 'now', toEnd: false, end: i };
+        out.push(cur);
+      }
     } else cur = null;
-    prevMs = ms;
-  }
-  return out;
+  });
+  return out.map(({ end, ...r }) => ({ ...r, toEnd: end === lastData }));
 }
 
 export interface HourCell {

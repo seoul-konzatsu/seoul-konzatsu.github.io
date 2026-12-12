@@ -8,6 +8,7 @@ import { HomeView } from './views/HomeView.tsx';
 import { DetailView } from './views/DetailView.tsx';
 import { ShareView } from './views/ShareView.tsx';
 import { TaxiView } from './views/TaxiView.tsx';
+import { LicensesView } from './views/LicensesView.tsx';
 import { MyView } from './views/MyView.tsx';
 import { Header } from './components/Header.tsx';
 import { TabBar } from './components/TabBar.tsx';
@@ -89,10 +90,11 @@ export function App() {
   let body;
   if (route.name === 'taxiPlace') body = <TaxiView placeId={route.id} />;
   else if (route.name === 'my') body = <MyView />;
+  else if (route.name === 'licenses') body = <LicensesView />;
   else if (route.name === 'naverPaste')
     body = (
       <Suspense fallback={<div class="status"><div class="spinner" /></div>}>
-        <NaverPasteView hotel={route.hotel} />
+        <NaverPasteView />
       </Suspense>
     );
   else if (!data) body = <Status loading={loading} onRetry={reload} />;

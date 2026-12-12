@@ -30,5 +30,7 @@ export const IconPin = ({ size = 22 }: P) => svg(size, <path d="M12 21s-6.5-6-6.
 export const IconShare = ({ size = 20 }: P) => svg(size, <path d="M12 3.5v11M8 7l4-3.5L16 7M5.5 11v8.5h13V11" />);
 export const IconSearch = ({ size = 18 }: P) => svg(size, <path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zm4.8-1.7L20 20" />);
 export const IconPeople = ({ size = 24 }: P) => svg(size, <path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm-6 9c0-3.3 2.7-6 6-6s6 2.7 6 6M16.5 11a3 3 0 1 0 0-6M17.5 14.2c2 .7 3.5 2.9 3.5 5.8" />);
-/** 「あ→가」: 住所を韓国語に */
-export const IconHangul = ({ size = 24 }: P) => svg(size, <path d="M3 6h7M6.5 4v2c0 4-1.5 7-3.5 8.5M5 9.5c1.5 2.5 3.5 4 5.5 4.5M14 5h4.5c0 4-1.5 7-4.5 9M20.5 4v11M14 18h7" />);
+/** 住所を韓国語に: 文書 + 右向きの矢印（文字は使わない） */
+export const IconTranslate = ({ size = 24 }: P) => svg(size, <path d="M6 3.5h7l4 4V12M13 3.5V8h4M6 3.5v17h6M9 10.5h3M9 14h2M14.5 17.5h6m-2.5-2.5 2.5 2.5-2.5 2.5" />);
+/** 電話（受話器） */
+export const IconPhone = ({ size = 24 }: P) => svg(size, <path d="M5 4h3.5l1.5 4-2 1.5a11 11 0 0 0 6.5 6.5L16 14l4 1.5V19a1.5 1.5 0 0 1-1.6 1.5C10.6 20 4 13.4 3.5 5.6A1.5 1.5 0 0 1 5 4Z" />);

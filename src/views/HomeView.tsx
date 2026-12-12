@@ -2,7 +2,6 @@ import { useState } from 'preact/hooks';
 import { AREAS } from '../../shared/areas.ts';
 import { REGIONS, REGION_BY_ID, regionOf, type RegionId } from '../../shared/regions.ts';
 import { AREA_BY_CODE } from '../../shared/areas.ts';
-import { hotelOf, usePlaces } from '../lib/places.ts';
 import { popularAll, sortPopular } from '../../shared/popular.ts';
 import type { AppData } from '../app.tsx';
 import { pointNow } from '../lib/data.ts';
@@ -10,8 +9,9 @@ import { fmtHM } from '../lib/format.ts';
 import { Header } from '../components/Header.tsx';
 import { RegionTabs, getRegion, setRegionGlobal } from '../components/RegionTabs.tsx';
 import { AreaRow } from '../components/AreaRow.tsx';
+import { EmergencyCalls } from '../components/EmergencyCalls.tsx';
 import { Footer } from '../components/Footer.tsx';
-import { IconSearch, IconClose, IconPeople, IconHangul, IconBed } from '../components/Icons.tsx';
+import { IconSearch, IconClose, IconPeople, IconTranslate } from '../components/Icons.tsx';
 import { searchAreas } from '../lib/search.ts';
 import { t } from '../i18n/index.ts';
 
@@ -28,15 +28,38 @@ export function sortCalm(codes: string[], data: AppData, now: number): string[] 
   });
 }
 
-/** いま行きやすい定番スポット: 全エリアの定番順で、いま「ゆったり」→「ふつう」の順に最大 5 か所（遅れているデータは使わない） */
+/**
+ * 「いま行きやすい定番スポット」の対象: 観光地だけ。
+ * ソウル市の区分のうち 観光特区・古宮/文化遺産・公園・発達商圏 を対象にし、人口密集地域（駅など）は外す。
+ * さらに空港と、名前が「〜駅」（韓国語名が「역」で終わる）の場所も外す。
+ */
+export const isSightseeing = (code: string) => {
+  const a = AREA_BY_CODE[code];
+  return !!a && a.cat !== 'station' && !a.ko.includes('공항') && !/역$/.test(a.ko);
+};
+
+/** いま行きやすい定番スポット: 観光地だけを全エリアの定番順で、いま「ゆったり」→「ふつう」の順に最大 5 か所（遅れているデータは使わない） */
 export function easyPicks(data: AppData, now: number, n = 5): string[] {
-  const order = popularAll(REGIONS.map((r) => r.id));
+  const order = popularAll(REGIONS.map((r) => r.id)).filter(isSightseeing);
   const at = (lvl: number) =>
     order.filter((c) => {
       const p = pointNow(data.byCode.get(c), now);
       return p.state === 'ok' && !p.delayed && p.lvl === lvl;
     });
   return [...at(0), ...at(1)].slice(0, n);
+}
+
+/** いま「ゆったり」の場所の数（遅れているデータ・取れていない場所は数えない）。全体が古い時は null */
+export function calmCount(data: AppData, now: number): number | null {
+  let n = 0;
+  let ok = 0;
+  for (const a of AREAS) {
+    const p = pointNow(data.byCode.get(a.code), now);
+    if (p.state !== 'ok' || p.delayed) continue;
+    ok++;
+    if (p.lvl === 0) n++;
+  }
+  return ok ? n : null;
 }
 
 type Sort = 'popular' | 'calm';
@@ -52,8 +75,8 @@ export function HomeView({ data, now }: { data: AppData; now: number }) {
   const r = REGION_BY_ID[region];
   const inRegion = AREAS.filter((a) => regionOf(a.code) === region).map((a) => a.code);
   const codes = sort === 'popular' ? sortPopular(region, inRegion) : sortCalm(inRegion, data, now);
-  const hotel = hotelOf(usePlaces());
   const picks = easyPicks(data, now);
+  const calm = calmCount(data, now);
   const obs = data.observedAt ? t('time.atPointNow', { hm: fmtHM(data.observedAt) }) : t('state.stale');
   const toList = () => document.getElementById('home-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const pick = (s: Sort) => {
@@ -106,15 +129,15 @@ export function HomeView({ data, now }: { data: AppData; now: number }) {
             {t('home.act.crowd')}
           </button>
           <a href="#/my/naver">
-            <IconHangul />
+            <IconTranslate />
             {t('home.act.address')}
           </a>
-          <a href={hotel ? `#/taxi/p/${hotel.id}` : '#/my/naver?hotel=1'}>
-            <IconBed />
-            {t('home.act.hotel')}
-          </a>
+          {/* 3 つ目の枠は今後の機能用（ホテルへは下のタブバーにある） */}
         </nav>
 
+        {calm !== null && (
+          <p class="calm-sum">{t('home.calmSum', { total: AREAS.length, n: calm })}</p>
+        )}
         {picks.length > 0 && (
           <section class="picks" aria-labelledby="picks-title">
             <div class="picks-head">
@@ -164,6 +187,7 @@ export function HomeView({ data, now }: { data: AppData; now: number }) {
         </section>
           </>
         )}
+        <EmergencyCalls />
         <Footer />
       </main>
     </div>

@@ -36,7 +36,7 @@ https://naver.me/5OlYS9I0
 | OpenCC JPShinjitaiCharacters.txt | https://github.com/BYVoid/OpenCC （commit 4a864b3） | Apache-2.0 |
 | 국토교통부_전국 법정동（2026-07-29 수정판、ソウル 493 行） | 공공데이터포털 https://www.data.go.kr/data/15063424/fileData.do （2026-12-12） | 이용허락범위 제한 없음 |
 
-ライセンス表示は `public/licenses.txt`（サイトの `/licenses.txt`）。
+ライセンス表示は `public/licenses.txt`。サイトでは「ライセンス・データ出典」ページ（`#/licenses`、フッターから）に説明と原文を出す（`/licenses.txt` もそのまま公開）。
 
 法定洞の出典は当初 行政安全部 行政標準コード管理システム（code.go.kr）の検索結果だったが、利用条件の記載がないため公共データポータル版に替えた。
 2026-12-12 時点でソウル分 493 行（コード・名称とも）が完全に一致することを確認済み。

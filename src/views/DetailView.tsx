@@ -2,15 +2,15 @@ import { AREA_BY_CODE } from '../../shared/areas.ts';
 import { AREA_PHOTOS } from '../../shared/area-extra.ts';
 import { REGION_BY_ID, regionOf } from '../../shared/regions.ts';
 import type { AppData } from '../app.tsx';
-import { calmRanges, forecastWindow, hourCells, hourSpan, pointNow } from '../lib/data.ts';
+import { calmRanges, hourCells, hourSpan, pointNow } from '../lib/data.ts';
 import { fmtApprox, fmtCalm, fmtHM, fmtSpan } from '../lib/format.ts';
 import { toggleSaved, useSaved } from '../lib/saved.ts';
-import { naverSearchUrl, useCopy } from '../lib/device.ts';
+import { naverSearchUrl } from '../lib/device.ts';
 import { Header } from '../components/Header.tsx';
 import { LevelBadge } from '../components/Level.tsx';
 import { ForecastChart } from '../components/ForecastChart.tsx';
 import { Footer } from '../components/Footer.tsx';
-import { IconCar, IconCopy, IconExternal, IconHeart, IconShare } from '../components/Icons.tsx';
+import { IconExternal, IconHeart, IconShare } from '../components/Icons.tsx';
 import { t } from '../i18n/index.ts';
 
 export function NotFound({ msg }: { msg: string }) {
@@ -33,13 +33,11 @@ export function DetailView({ code, data, now }: { code: string; data: AppData; n
   const meta = AREA_BY_CODE[code];
   const area = data.byCode.get(code);
   const saved = useSaved().includes(code);
-  const [copyMsg, copy] = useCopy();
   if (!meta) return <NotFound msg={t('detail.notFound')} />;
 
   const p = pointNow(area, now);
-  const bars = forecastWindow(area, now);
-  const calm = calmRanges(area, bars, now);
   const cells = hourCells(area, now);
+  const calm = calmRanges(cells);
   const [s0, s1] = hourSpan(now);
   const region = regionOf(code);
   const r = region ? REGION_BY_ID[region] : null;
@@ -110,33 +108,12 @@ export function DetailView({ code, data, now }: { code: string; data: AppData; n
           </section>
         )}
 
-        <section class="sec ko">
-          <span class="meta">{t('detail.koName')}</span>
-          <p class="ko-name" lang="ko">
-            {meta.ko}
-          </p>
-          <div class="btn-col">
-            <button class="btn btn-ghost" onClick={() => copy(meta.ko, t('detail.copied'), t('detail.copyFailed'))}>
-              <IconCopy />
-              {t('detail.copyKo')}
-            </button>
-            <a class="btn btn-ghost" href={naverSearchUrl(meta.ko)} target="_blank" rel="noopener noreferrer">
-              <IconExternal />
-              {t('detail.naver')}
-              <span class="sr">（{t('detail.external')}）</span>
-            </a>
-          </div>
-          <p class="toast" role="status" aria-live="polite">
-            {copyMsg ?? ''}
-          </p>
-          <div class="near">
-            <a class="btn btn-ghost btn-wide" href="#/my/naver">
-              <IconCar />
-              {t('detail.nearGo')}
-            </a>
-            <p class="meta">{t('detail.nearNote')}</p>
-          </div>
-        </section>
+        {/* NAVER Map で場所を開く（検索語は公式の韓国語名） */}
+        <a class="btn btn-ghost btn-s" href={naverSearchUrl(meta.ko)} target="_blank" rel="noopener noreferrer">
+          <IconExternal />
+          {t('detail.naver')}
+          <span class="sr">（{t('detail.external')}）</span>
+        </a>
 
         <Footer>
           <p>

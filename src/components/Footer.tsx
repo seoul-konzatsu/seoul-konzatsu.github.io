@@ -9,7 +9,7 @@ export function Footer({ children }: { children?: preact.ComponentChildren }) {
       <p>{t('source.popNote')}</p>
       <p>{t('source.cycle')}</p>
       <p>
-        <a class="foot-link" href="./licenses.txt">
+        <a class="foot-link" href="#/licenses">
           {t('source.licenses')}
         </a>
       </p>
