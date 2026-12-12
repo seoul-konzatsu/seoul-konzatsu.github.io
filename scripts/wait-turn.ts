@@ -5,14 +5,14 @@
 // - この実行の開始から budget 分を過ぎたら、新しい回は始めない
 //
 // 環境変数: GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_OUTPUT,
-//           RUN_STARTED (この実行の開始 epoch 秒), INTERVAL_MIN (既定 15), BUDGET_MIN (既定 110)
+//           RUN_STARTED (この実行の開始 epoch 秒), INTERVAL_MIN (既定 15), BUDGET_MIN (既定 330)
 import { appendFileSync } from 'node:fs';
 
 const env = process.env;
 const repo = env.GITHUB_REPOSITORY!;
 const runId = Number(env.GITHUB_RUN_ID);
 const intervalMs = Number(env.INTERVAL_MIN ?? 15) * 60_000;
-const budgetMs = Number(env.BUDGET_MIN ?? 110) * 60_000;
+const budgetMs = Number(env.BUDGET_MIN ?? 330) * 60_000;
 const runStarted = Number(env.RUN_STARTED) * 1000;
 const POLL_MS = 30_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
