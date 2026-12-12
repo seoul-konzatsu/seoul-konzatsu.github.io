@@ -46,7 +46,8 @@ jobs:
     needs: turn
     if: needs.turn.outputs.go == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 収集は 1 回最大約 2.5 分。失敗時は 3 分待って 1 回だけやり直すので、最長で約 9 分
+    timeout-minutes: 12
     permissions:
       contents: read
     steps:
