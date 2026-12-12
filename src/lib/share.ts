@@ -1,32 +1,27 @@
-// 共有カード（Instagram ストーリー 9:16 = 1080×1920）を canvas で描く。
-// ・上 250px / 下 300px はストーリーの UI が重なるので重要な情報を置かない
-// ・押せそうな「ボタン」は描かない（画像なので押せない）
-// ・数値は公式データのみ。「いつもの○倍」のような根拠のない比較は出さない
+// 共有カード（1080×1350, 4:5）を canvas で描く。写真・グラデーション・絵文字は使わない。
+// 背景はいまの混雑の色。文字はすべて濃い色（#0B0F12）で、4 色どの背景でも 4.5:1 以上。
+// 数値・ひとことは公式データ（4 段階・推定人数・予報）からだけ作る。
 import type { AreaNow } from '../../shared/types.ts';
 import type { AreaMeta } from '../../shared/areas.ts';
-import { levelInfo } from './levels.ts';
-import { fmtApprox, fmtHour, fmtJPDateTime, fmtWhen } from './format.ts';
+import { LEVELS } from './levels.ts';
+import { hourCells, type HourCell } from './data.ts';
+import { fmtApprox, fmtHM, kstDay, kstHour } from './format.ts';
 import { t } from '../i18n/index.ts';
 
-const EMOJI_BY_LEVEL = ['😌', '🙂', '😗', '🫠'];
-import { outlook, pointAt, timeline } from './data.ts';
-
-const W = 1080;
-const H = 1920;
-const FONT = '"Noto Sans JP", system-ui, sans-serif';
-const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+export const CARD_W = 1080;
+export const CARD_H = 1350;
+const FONT = '"Hiragino Sans", "Noto Sans JP", system-ui, sans-serif';
+/** 文字色。最も暗い背景 #D86B63 の上でも 4.7:1 */
+const INK = '#0B0F12';
+const X = 80;
 
 function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
+  ctx.roundRect(x, y, w, h, r);
 }
 
-function fit(ctx: CanvasRenderingContext2D, text: string, maxW: number, size: number, weight = 700, min = 40) {
+/** 幅に収まるまで文字を小さくする */
+function fit(ctx: CanvasRenderingContext2D, text: string, maxW: number, size: number, weight: number, min: number) {
   let s = size;
   for (;;) {
     ctx.font = `${weight} ${s}px ${FONT}`;
@@ -35,163 +30,196 @@ function fit(ctx: CanvasRenderingContext2D, text: string, maxW: number, size: nu
   }
 }
 
-export async function renderShareCard(area: AreaNow, meta: AreaMeta): Promise<Blob> {
-  const info = levelInfo(area.lvl);
-  const casual = t(`share.casual.${area.lvl}`);
-  const emoji = EMOJI_BY_LEVEL[area.lvl];
-  await Promise.all(
-    [700, 400].map((w) => document.fonts.load(`${w} 48px "Noto Sans JP"`, meta.short + meta.ja + casual + '混雑予報時間出典推定人口いまピーク落ち着く')),
-  ).catch(() => {});
-
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const ctx = c.getContext('2d')!;
-  ctx.textBaseline = 'alphabetic';
-
-  // 背景グラデーション（紫 → ピンク → オレンジ）
-  const g = ctx.createLinearGradient(0, 0, W * 0.3, H);
-  g.addColorStop(0, '#3A2A6E');
-  g.addColorStop(0.5, '#B4537E');
-  g.addColorStop(1, '#F1A86E');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, H);
-
-  const X = 80;
-  const CW = W - X * 2;
-  const white = (a: number) => `rgba(255,255,255,${a})`;
-
-  // 場所チップ
-  let y = 300;
-  ctx.fillStyle = white(0.95);
-  ctx.font = `700 40px ${FONT}`;
-  const place = `${meta.short}・${t(`cat.${meta.cat}`)}`;
-  ctx.fillText(place, X + 50, y);
-  // ピン
-  ctx.beginPath();
-  ctx.arc(X + 16, y - 22, 14, Math.PI, 0);
-  ctx.lineTo(X + 16, y + 8);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#B4537E';
-  ctx.beginPath();
-  ctx.arc(X + 16, y - 22, 6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = white(0.85);
-  ctx.font = `400 34px ${FONT}`;
-  ctx.textAlign = 'right';
-  ctx.fillText(t('share.observed', { date: fmtJPDateTime(area.t) }), W - X, y);
-  ctx.textAlign = 'left';
-
-  // 大見出し（くだけた表記 + 絵文字）
-  y = 480;
-  ctx.fillStyle = '#fff';
-  const s = fit(ctx, casual, CW - 190, 168, 700, 96);
-  ctx.fillText(casual, X, y);
-  const tw = ctx.measureText(casual).width;
-  ctx.font = `${Math.round(s * 0.85)}px ${EMOJI}`;
-  ctx.fillText(emoji, X + tw + 24, y);
-
-  y += 80;
-  ctx.font = `400 40px ${FONT}`;
-  ctx.fillStyle = white(0.92);
-  ctx.fillText(t('share.official', { label: info.label, pop: fmtApprox(area.min, area.max) }), X, y);
-
-  // 予報カード
-  const bars = timeline(area);
-  const cardY = 640;
-  const cardH = 560;
-  rr(ctx, X, cardY, CW, cardH, 44);
-  ctx.fillStyle = white(0.16);
-  ctx.fill();
-  ctx.fillStyle = white(0.9);
-  ctx.font = `700 38px ${FONT}`;
-  ctx.fillText(t('share.chartTitle'), X + 48, cardY + 84);
-
-  const chartTop = cardY + 130;
-  const base = cardY + 390;
-  const slot = (CW - 96) / Math.max(bars.length, 1);
-  const bw = Math.min(56, slot - 14);
-  const maxPop = Math.max(1, ...bars.map((b) => b.max));
-  bars.forEach((b, i) => {
-    const h = Math.max(16, (b.max / maxPop) * (base - chartTop));
-    const x = X + 48 + i * slot + (slot - bw) / 2;
-    ctx.fillStyle = b.now ? '#FFD45A' : white(0.88);
-    rr(ctx, x, base - h, bw, h, 10);
-    ctx.fill();
-    if (i % 3 === 0) {
-      ctx.fillStyle = white(0.85);
-      ctx.font = `400 28px ${FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillText(b.now ? t('time.now') : fmtHour(b.t), x + bw / 2, base + 48);
-      ctx.textAlign = 'left';
-    }
-  });
-  const hint = outlook(area, pointAt(area, 0), Date.parse(area.t));
-  ctx.fillStyle = '#fff';
-  fit(ctx, hint, CW - 96, 40, 700, 28);
-  ctx.fillText(hint, X + 48, cardY + cardH - 52);
-
-  // 下の2タイル（ピーク / いちばん空く時間）— 予報と同じデータから計算
-  const fc = bars.filter((b) => !b.now);
-  const peak = fc.reduce<(typeof fc)[number] | null>((m, b) => (!m || b.max > m.max ? b : m), null);
-  const calm = fc.reduce<(typeof fc)[number] | null>((m, b) => (!m || b.max < m.max ? b : m), null);
-  const tiles: [string, string][] = [
-    [t('share.peak'), peak ? t('time.around', { when: fmtWhen(peak.t, area.t) }) : '—'],
-    [t('share.calm'), calm ? t('time.around', { when: fmtWhen(calm.t, area.t) }) : '—'],
-  ];
-  const tY = cardY + cardH + 36;
-  const tW = (CW - 32) / 2;
-  tiles.forEach(([k, v], i) => {
-    const x = X + i * (tW + 32);
-    rr(ctx, x, tY, tW, 180, 40);
-    ctx.fillStyle = white(0.16);
-    ctx.fill();
-    ctx.fillStyle = white(0.85);
-    ctx.font = `400 32px ${FONT}`;
-    ctx.fillText(k, x + 40, tY + 66);
-    ctx.fillStyle = '#fff';
-    fit(ctx, v, tW - 80, 64, 700, 40);
-    ctx.fillText(v, x + 40, tY + 144);
-  });
-
-  // フッター（下 300px のストーリー UI より上に置く）
-  let fy = 1512;
-  ctx.fillStyle = '#fff';
-  ctx.font = `700 44px ${FONT}`;
-  ctx.fillText(t('app.name'), X, fy);
-  ctx.font = `400 30px ${FONT}`;
-  ctx.fillStyle = white(0.85);
-  ctx.textAlign = 'right';
-  ctx.fillText(location.host, W - X, fy);
-  ctx.textAlign = 'left';
-  fy += 56;
-  ctx.font = `400 28px ${FONT}`;
-  ctx.fillText(t('share.source'), X, fy);
-  fy += 44;
-  ctx.fillText(t('source.popNote'), X, fy);
-
-  return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob'))), 'image/png'));
-}
-
-export async function shareImage(blob: Blob, filename: string, text: string, url: string) {
-  const file = new File([blob], filename, { type: 'image/png' });
-  if (navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], text, url });
-      return 'shared';
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') return 'cancelled';
+/** 折り返して最大 maxLines 行。入りきらない時は「。」「、」の後で優先して切り、無理なら文字単位 */
+function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number, maxLines: number): string[] {
+  if (ctx.measureText(text).width <= maxW) return [text];
+  for (const mark of ['。', '、']) {
+    const i = text.lastIndexOf(mark, text.length - 2);
+    if (i > 0) {
+      const a = text.slice(0, i + 1);
+      const b = text.slice(i + 1);
+      if (ctx.measureText(a).width <= maxW && ctx.measureText(b).width <= maxW) return [a, b];
     }
   }
-  return downloadImage(blob, filename);
+  const lines: string[] = [];
+  let cur = '';
+  for (const ch of text) {
+    if (ctx.measureText(cur + ch).width > maxW && cur) {
+      lines.push(cur);
+      cur = '';
+      if (lines.length === maxLines) break;
+    }
+    cur += ch;
+  }
+  if (cur && lines.length < maxLines) lines.push(cur);
+  return lines;
+}
+
+/** 「翌2時」など（いまの日付が基準） */
+const hourLabel = (ms: number, now: number) => `${kstDay(ms) > kstDay(now) ? t('time.nextDay') : ''}${kstHour(ms)}`;
+
+/**
+ * 自動のひとこと（データからだけ作る）。
+ * 混雑・やや混雑: 予報で初めて「ふつう」以下になる時刻を添える（無ければ省く）
+ */
+export function shareLine(name: string, cells: HourCell[], now: number): string {
+  const lvl = cells[0]?.lvl;
+  if (lvl === 0) return t('share.line.0', { name });
+  if (lvl === 1) return t('share.line.1', { name });
+  const calm = cells.slice(1).find((c) => c.kind === 'fc' && c.lvl !== null && c.lvl <= 1);
+  return calm ? t('share.line.busyUntil', { name, h: hourLabel(calm.t, now) }) : t('share.line.busy', { name });
+}
+
+export interface CardInput {
+  area: AreaNow;
+  meta: AreaMeta;
+  regionLabel: string;
+  /** 同じエリアタブで、いま「ゆったり」の場所（定番順で最初の 1 か所）。無ければ省く */
+  nearCalm?: string;
+  now: number;
+}
+
+export async function renderShareCard({ area, meta, regionLabel, nearCalm, now }: CardInput): Promise<Blob> {
+  const l = LEVELS[area.lvl];
+  const cells = hourCells(area, now);
+  const line = shareLine(meta.short, cells, now);
+  const glyphs = meta.short + meta.yomi + regionLabel + line + (nearCalm ?? '') + LEVELS.map((x) => x.label + x.short).join('') + t('share.near') + t('share.bandTitle') + t('pop.label') + t('source.full') + '0123456789約〜万人時点のデータ翌いま.:';
+  await Promise.all([700, 400].map((w) => document.fonts.load(`${w} 48px "Noto Sans JP"`, glyphs))).catch(() => {});
+
+  const c = document.createElement('canvas');
+  c.width = CARD_W;
+  c.height = CARD_H;
+  const ctx = c.getContext('2d')!;
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = l.color;
+  ctx.fillRect(0, 0, CARD_W, CARD_H);
+  ctx.fillStyle = INK;
+  const W = CARD_W - X * 2;
+
+  // アプリ名・エリア
+  ctx.font = `700 34px ${FONT}`;
+  ctx.fillText(t('app.name'), X, 104);
+  ctx.font = `400 32px ${FONT}`;
+  ctx.textAlign = 'right';
+  ctx.fillText(regionLabel, CARD_W - X, 104);
+  ctx.textAlign = 'left';
+
+  // 場所の名前（大きく）と読み
+  const ns = fit(ctx, meta.short, W, 104, 700, 56);
+  ctx.font = `700 ${ns}px ${FONT}`;
+  ctx.fillText(meta.short, X, 250);
+  if (meta.yomi) {
+    ctx.font = `400 34px ${FONT}`;
+    ctx.fillText(meta.yomi, X, 306);
+  }
+
+  // 大きな記号 + ラベル
+  ctx.font = `700 200px ${FONT}`;
+  ctx.fillText(l.short, X - 8, 540);
+  const sw = ctx.measureText(l.short).width;
+  const ls = fit(ctx, l.label, W - sw - 40, 120, 700, 64);
+  ctx.font = `700 ${ls}px ${FONT}`;
+  ctx.fillText(l.label, X + sw + 32, 516);
+
+  // 推定人数
+  ctx.font = `400 34px ${FONT}`;
+  ctx.fillText(t('pop.label'), X, 620);
+  const pw = ctx.measureText(t('pop.label')).width;
+  ctx.font = `700 52px ${FONT}`;
+  ctx.fillText(fmtApprox(area.min, area.max), X + pw + 20, 620);
+
+  // ひとこと
+  ctx.font = `700 46px ${FONT}`;
+  wrap(ctx, line, W, 2).forEach((s, i) => ctx.fillText(s, X, 716 + i * 62));
+
+  // 12 時間の色の帯（白い板の上に。データの無い時間は点線の枠だけ）
+  const PY = 830;
+  const PH = 200;
+  ctx.fillStyle = '#FFFFFF';
+  rr(ctx, X - 24, PY, W + 48, PH, 16);
+  ctx.fill();
+  ctx.fillStyle = INK;
+  ctx.font = `700 28px ${FONT}`;
+  ctx.fillText(t('share.bandTitle'), X, PY + 50);
+  const gap = 8;
+  const cw = (W - gap * (cells.length - 1)) / cells.length;
+  cells.forEach((cell, i) => {
+    const cx = X + i * (cw + gap);
+    const cy = PY + 76;
+    rr(ctx, cx, cy, cw, 60, 6);
+    if (cell.lvl !== null) {
+      ctx.fillStyle = LEVELS[cell.lvl].color;
+      ctx.fill();
+      ctx.strokeStyle = i === 0 ? INK : 'rgba(11,15,18,0.35)';
+      ctx.lineWidth = i === 0 ? 4 : 2;
+      ctx.setLineDash([]);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = 'rgba(11,15,18,0.45)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.fillStyle = INK;
+    ctx.font = `${i === 0 ? 700 : 400} 24px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(i === 0 ? t('time.now') : hourLabel(cell.t, now), cx + cw / 2, cy + 100);
+    ctx.textAlign = 'left';
+  });
+
+  // 近くでゆったり
+  ctx.fillStyle = INK;
+  if (nearCalm) {
+    const s = `${t('share.near')}${nearCalm} ${LEVELS[0].short}`;
+    ctx.font = `700 ${fit(ctx, s, W, 40, 700, 28)}px ${FONT}`;
+    ctx.fillText(s, X, 1106);
+  }
+
+  // 下: データの時刻・サイト・出典
+  ctx.fillRect(X, 1160, W, 2);
+  ctx.font = `700 34px ${FONT}`;
+  ctx.fillText(t('time.atPointNow', { hm: fmtHM(area.t) }), X, 1220);
+  ctx.textAlign = 'right';
+  ctx.font = `700 30px ${FONT}`;
+  ctx.fillText(t('share.site'), CARD_W - X, 1220);
+  ctx.textAlign = 'left';
+  ctx.font = `400 24px ${FONT}`;
+  ctx.fillText(t('source.full'), X, 1272, W);
+
+  return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob'))), 'image/png'));
 }
 
 export function downloadImage(blob: Blob, filename: string) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = filename;
+  document.body.appendChild(a);
   a.click();
+  a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  return 'downloaded';
+}
+
+/** Web Share API で画像と URL を共有できるか（できなければ画像の保存にする） */
+export function canShareImage(): boolean {
+  try {
+    return !!navigator.canShare?.({ files: [new File([''], 'x.png', { type: 'image/png' })] });
+  } catch {
+    return false;
+  }
+}
+
+/** 共有する。'shared' / 'cancelled' / 'saved'（共有できず保存した） */
+export async function shareOrSave(blob: Blob, filename: string, url: string, title: string): Promise<'shared' | 'cancelled' | 'saved'> {
+  const file = new File([blob], filename, { type: 'image/png' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], url, title });
+      return 'shared';
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
+    }
+  }
+  downloadImage(blob, filename);
+  return 'saved';
 }

@@ -133,8 +133,8 @@ export default defineConfig(({ mode }) => {
           start_url: '.',
           scope: '.',
           display: 'standalone',
-          background_color: '#F7F7F2',
-          theme_color: '#23936F',
+          background_color: '#F7F8F5',
+          theme_color: '#1F4D3A',
           icons: [
             { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
             { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },

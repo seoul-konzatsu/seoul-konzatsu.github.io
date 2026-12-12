@@ -6,8 +6,6 @@ export type Category = 'tour' | 'heritage' | 'station' | 'street' | 'park';
 export interface AreaMeta {
   code: string;
   ko: string;
-  /** コピー用の韓国語名（例: 명동 관광특구 → 명동） */
-  koShort: string;
   ja: string;
   /** カード用の短い名前（例: 明洞観光特区 → 明洞） */
   short: string;
@@ -183,7 +181,6 @@ export const AREAS: AreaMeta[] = ROWS.map(([code, cat, ko, ja, yomi, kana]) => (
   code,
   cat,
   ko,
-  koShort: ko.replace(/ 관광특구$/, ''),
   ja,
   short: SHORT[code] ?? ja.replace(/観光特区$/, ''),
   yomi: YOMI[code] ?? yomi,

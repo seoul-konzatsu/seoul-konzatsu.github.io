@@ -19,7 +19,7 @@ const jpDate = new Intl.DateTimeFormat('ja-JP', { timeZone: TZ, month: 'long', d
 export const fmtHM = (iso: string | number) => hm.format(new Date(iso));
 /** ソウル時間の「時」（0〜23） */
 export const kstHour = (iso: string | number) => Number(hOnly.format(new Date(iso))) % 24;
-const kstDay = (iso: string | number) => ymd.format(new Date(iso));
+export const kstDay = (iso: string | number) => ymd.format(new Date(iso));
 
 /** 「23時」 */
 export const fmtHour = (iso: string | number) => t('time.hour', { h: kstHour(iso) });
@@ -30,28 +30,29 @@ export function fmtWhen(iso: string | number, ref: string | number = Date.now())
   return kstDay(iso) > kstDay(ref) ? `${t('time.tomorrow')}${h}` : h;
 }
 
-/** 「3分前」など */
-export function fmtAgo(iso: string, now = Date.now()): string {
-  const m = Math.max(0, Math.round((now - Date.parse(iso)) / 60000));
-  if (m < 1) return t('time.justNow');
-  if (m < 60) return t('time.minAgo', { n: m });
-  return t('time.hourAgo', { n: Math.floor(m / 60) });
+/** 時間帯の中の時刻: 基準日（ソウル時間）より後の日付なら「翌」を付ける: 「翌2時」 */
+/** 「16時」「翌4時」（いまの日付が基準） */
+export const fmtSpanEnd = (iso: string | number, ref: string | number) => fmtSpanHour(iso, ref);
+const fmtSpanHour = (iso: string | number, ref: string | number) =>
+  kstDay(iso) > kstDay(ref) ? `${t('time.nextDay')}${fmtHour(iso)}` : fmtHour(iso);
+
+/** 「ゆったり」の時間帯の表記。いまから続くものは「いま〜23時」 */
+export function fmtCalm(r: { first: string; last: string; fromNow: boolean }, ref: string | number = Date.now()): string {
+  if (!r.fromNow) return fmtSpan(r.first, r.last, ref);
+  if (r.first === r.last) return t('time.now');
+  return `${t('time.now')}〜${fmtSpanHour(r.last, ref)}`;
 }
 
-/** すべての画面で共通の更新表記: 「22:05時点（40分前）」 */
-export const fmtAsOf = (iso: string, now = Date.now()) => t('time.asOf', { hm: fmtHM(iso), ago: fmtAgo(iso, now) });
+/** 時間帯の表記「23時〜翌2時」「翌1時〜3時」（いまの日付が基準）。同じ時刻なら「23時」 */
+export function fmtSpan(first: string | number, last: string | number, ref: string | number = Date.now()): string {
+  const a = fmtSpanHour(first, ref);
+  if (kstDay(first) === kstDay(last) && kstHour(first) === kstHour(last)) return a;
+  const b = kstDay(last) > kstDay(first) ? fmtSpanHour(last, first) : fmtHour(last);
+  return `${a}〜${b}`;
+}
 
 /** 共有画像用: 「12月10日 21:50」 */
 export const fmtJPDateTime = (iso: string | number) => `${jpDate.format(new Date(iso))} ${hm.format(new Date(iso))}`;
-
-/** 検索用: カタカナ→ひらがな、全角英数→半角、小文字化、空白・記号除去 */
-export function normalizeQuery(s: string): string {
-  return s
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
-    .replace(/[\s・·()（）\-_]/g, '');
-}
 
 /** 「約1.6〜1.8万人」「約7,000〜7,500人」 */
 export function fmtApprox(min: number, max: number): string {
@@ -66,8 +67,3 @@ export function fmtApprox(min: number, max: number): string {
   return t('pop.approx', { min: fmtPop(min), max: fmtPop(max) });
 }
 
-/** 夜間（21時〜翌5時）か */
-export function isNight(now = Date.now()): boolean {
-  const h = kstHour(now);
-  return h >= 21 || h < 5;
-}

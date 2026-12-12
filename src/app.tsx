@@ -1,29 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { lazy, Suspense } from 'preact/compat';
 import type { AreaNow, Snapshot } from '../shared/types.ts';
-import { DataError, loadSnapshot, SITE_DELAY_MS, type Offset } from './lib/data.ts';
+import { DataError, loadSnapshot, SITE_DELAY_MS } from './lib/data.ts';
 import { fmtHM } from './lib/format.ts';
+import { countNav, parseHash, type Route } from './lib/nav.ts';
 import { HomeView } from './views/HomeView.tsx';
 import { DetailView } from './views/DetailView.tsx';
-import { SavedView } from './views/SavedView.tsx';
-import { BottomNav } from './components/BottomNav.tsx';
+import { ShareView } from './views/ShareView.tsx';
+import { TaxiView } from './views/TaxiView.tsx';
+import { MyView } from './views/MyView.tsx';
+import { Header } from './components/Header.tsx';
+import { TabBar } from './components/TabBar.tsx';
 import { t } from './i18n/index.ts';
 
 const MapView = lazy(() => import('./views/MapView.tsx').then((m) => ({ default: m.MapView })));
-
-export type Route = { name: 'home' } | { name: 'map'; focus?: string } | { name: 'saved' } | { name: 'area'; code: string };
-
-function parseHash(): Route {
-  const h = location.hash.replace(/^#\/?/, '');
-  const [seg, arg] = h.split('/');
-  if (seg === 'map') return { name: 'map', focus: arg && /^POI\d{3}$/.test(arg) ? arg : undefined };
-  if (seg === 'saved') return { name: 'saved' };
-  if (seg === 'a' && arg && /^POI\d{3}$/.test(arg)) return { name: 'area', code: arg };
-  return { name: 'home' };
-}
-
-/** アプリ内で何回画面遷移したか（戻るボタンを history.back にするか判定） */
-export let navDepth = 0;
+// 住所変換のデータ（約 33 KB）は貼り付け画面を開いたときだけ読む（同じサイトのファイル。Service Worker が先に保存する）
+const NaverPasteView = lazy(() => import('./views/NaverPasteView.tsx').then((m) => ({ default: m.NaverPasteView })));
 
 const REFRESH_MS = 5 * 60 * 1000;
 
@@ -34,18 +26,20 @@ export interface AppData {
   observedAt: string;
 }
 
+/** 混雑データが無くても開ける画面（韓国語で見せる・マイ行き先） */
+const OFFLINE_OK: Route['name'][] = ['taxiPlace', 'my', 'naverPaste'];
+
 export function App() {
   const [route, setRoute] = useState<Route>(parseHash);
-  const [offset, setOffset] = useState<Offset>(0);
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [, tick] = useState(0);
+  const [now, setNow] = useState(Date.now);
   const lastLoad = useRef(0);
 
   useEffect(() => {
     const on = () => {
-      navDepth++;
+      countNav();
       setRoute(parseHash());
       window.scrollTo(0, 0);
     };
@@ -64,20 +58,21 @@ export function App() {
       setError(e instanceof DataError ? e.code : 'UNKNOWN');
     } finally {
       setLoading(false);
+      setNow(Date.now());
     }
   }, []);
 
   useEffect(() => {
     reload();
     const id = setInterval(reload, REFRESH_MS);
-    const ag = setInterval(() => tick((n) => n + 1), 60_000);
+    const tick = setInterval(() => setNow(Date.now()), 60_000);
     const vis = () => {
       if (document.visibilityState === 'visible' && Date.now() - lastLoad.current > REFRESH_MS) reload();
     };
     document.addEventListener('visibilitychange', vis);
     return () => {
       clearInterval(id);
-      clearInterval(ag);
+      clearInterval(tick);
       document.removeEventListener('visibilitychange', vis);
     };
   }, [reload]);
@@ -92,64 +87,65 @@ export function App() {
   }, [snap]);
 
   let body;
-  if (!data) {
-    body = <Status loading={loading} error={error} onRetry={reload} />;
-  } else if (route.name === 'area') {
-    body = <DetailView code={route.code} data={data} />;
-  } else if (route.name === 'map') {
+  if (route.name === 'taxiPlace') body = <TaxiView placeId={route.id} />;
+  else if (route.name === 'my') body = <MyView />;
+  else if (route.name === 'naverPaste')
     body = (
       <Suspense fallback={<div class="status"><div class="spinner" /></div>}>
-        <MapView data={data} offset={offset} setOffset={setOffset} focus={route.focus} />
+        <NaverPasteView hotel={route.hotel} />
       </Suspense>
     );
-  } else if (route.name === 'saved') {
-    body = <SavedView data={data} offset={offset} />;
-  } else {
-    body = <HomeView data={data} offset={offset} setOffset={setOffset} />;
-  }
+  else if (!data) body = <Status loading={loading} onRetry={reload} />;
+  else if (route.name === 'area') body = <DetailView code={route.code} data={data} now={now} />;
+  else if (route.name === 'share') body = <ShareView code={route.code} data={data} now={now} />;
+  else if (route.name === 'map')
+    body = (
+      <Suspense fallback={<div class="status"><div class="spinner" /></div>}>
+        <MapView data={data} now={now} />
+      </Suspense>
+    );
+  else body = <HomeView data={data} now={now} />;
 
+  const showBanners = data && !OFFLINE_OK.includes(route.name);
+  // 「韓国語で見せる」はヘッダー・タブバーなしの全画面
+  const full = route.name === 'taxiPlace';
   return (
     <div class={`phone route-${route.name}`}>
-      {data && error && <div class="banner">{t('status.staleBanner')}</div>}
-      {data && !error && Date.now() - Date.parse(data.snap.updatedAt) > SITE_DELAY_MS && (
-        <div class="banner">{t('state.siteDelayed', { hm: fmtHM(data.snap.updatedAt) })}</div>
+      {showBanners && error && <div class="banner" role="status">{t('status.staleBanner')}</div>}
+      {showBanners && !error && now - Date.parse(data.snap.updatedAt) > SITE_DELAY_MS && (
+        <div class="banner" role="status">
+          {t('state.siteDelayed', { hm: fmtHM(data.snap.updatedAt) })}
+        </div>
       )}
       {body}
-      {route.name !== 'area' && <BottomNav route={route} />}
+      {!full && <TabBar route={route.name} />}
     </div>
   );
 }
 
-function Status({ loading, error, onRetry }: { loading: boolean; error: string | null; onRetry: () => void }) {
-  if (loading && !error)
-    return (
-      <div class="status">
-        <div class="spinner" />
-        <p>{t('state.stale')}</p>
-        <small>{t('status.loading')}</small>
-      </div>
-    );
+function Status({ loading, onRetry }: { loading: boolean; onRetry: () => void }) {
   return (
-    <div class="status">
-      {error === 'NO_KEY' ? (
-        <>
-          <p>{t('status.noKey')}</p>
-          <small>{t('status.noKeyNote')}</small>
-        </>
-      ) : error?.startsWith('INFO-100') ? (
-        <>
-          <p>{t('status.badKey')}</p>
-          <small>{t('status.badKeyNote')}</small>
-        </>
-      ) : (
-        <>
-          <p>{t('status.failed')}</p>
-          <small>{t('status.failedNote')}</small>
-        </>
-      )}
-      <button class="btn btn-ghost" onClick={onRetry}>
-        {t('status.retry')}
-      </button>
+    <div class="page">
+      <Header />
+      <main class="main">
+        <div class="status" role="status">
+          {loading ? (
+            <>
+              <div class="spinner" />
+              <p>{t('state.stale')}</p>
+              <small>{t('status.loading')}</small>
+            </>
+          ) : (
+            <>
+              <p>{t('status.failed')}</p>
+              <small>{t('status.failedNote')}</small>
+              <button class="btn btn-ghost" onClick={onRetry}>
+                {t('status.retry')}
+              </button>
+            </>
+          )}
+        </div>
+      </main>
     </div>
   );
 }

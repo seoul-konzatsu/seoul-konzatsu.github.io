@@ -1,138 +1,171 @@
-import { useMemo, useState } from 'preact/hooks';
-import { AREAS, type Category } from '../../shared/areas.ts';
+import { useState } from 'preact/hooks';
+import { AREAS } from '../../shared/areas.ts';
+import { REGIONS, REGION_BY_ID, regionOf, type RegionId } from '../../shared/regions.ts';
+import { AREA_BY_CODE } from '../../shared/areas.ts';
+import { hotelOf, usePlaces } from '../lib/places.ts';
+import { popularAll, sortPopular } from '../../shared/popular.ts';
 import type { AppData } from '../app.tsx';
-import { firstBusyAt, pointAt, summaryLine, type Offset } from '../lib/data.ts';
-import { fmtHM, isNight, normalizeQuery } from '../lib/format.ts';
-import { HOME_POPULAR_COUNT, POPULAR, POPULAR_RANK } from '../lib/popular.ts';
-import { TimeTabs } from '../components/TimeTabs.tsx';
+import { pointNow } from '../lib/data.ts';
+import { fmtHM } from '../lib/format.ts';
+import { Header } from '../components/Header.tsx';
+import { RegionTabs, getRegion, setRegionGlobal } from '../components/RegionTabs.tsx';
 import { AreaRow } from '../components/AreaRow.tsx';
-import { IconSearch } from '../components/Icons.tsx';
-import { matchArea } from '../lib/search.ts';
+import { Footer } from '../components/Footer.tsx';
+import { IconSearch, IconClose, IconPeople, IconHangul, IconBed } from '../components/Icons.tsx';
+import { searchAreas } from '../lib/search.ts';
 import { t } from '../i18n/index.ts';
 
-const CATS: Category[] = ['tour', 'street', 'heritage', 'park', 'station'];
-type Sort = 'rank' | 'busyFirst';
+/** 空いている順: いまの段階が低い順 → 推定人数が少ない順。データなしは最後 */
+export function sortCalm(codes: string[], data: AppData, now: number): string[] {
+  const key = (c: string) => {
+    const p = pointNow(data.byCode.get(c), now);
+    return p.state === 'ok' && p.lvl !== null ? [p.lvl, p.max] : [9, 0];
+  };
+  return [...codes].sort((a, b) => {
+    const [la, ma] = key(a);
+    const [lb, mb] = key(b);
+    return la - lb || ma - mb || a.localeCompare(b);
+  });
+}
 
-export function HomeView({ data, offset, setOffset }: { data: AppData; offset: Offset; setOffset: (o: Offset) => void }) {
-  const [q, setQ] = useState('');
-  const [cat, setCat] = useState<Category>('tour');
-  // 夜（21〜5時）は「明日早く混み始める順」を既定にする
-  const [sort, setSort] = useState<Sort>(() => (isNight() ? 'busyFirst' : 'rank'));
+/** いま行きやすい定番スポット: 全エリアの定番順で、いま「ゆったり」→「ふつう」の順に最大 5 か所（遅れているデータは使わない） */
+export function easyPicks(data: AppData, now: number, n = 5): string[] {
+  const order = popularAll(REGIONS.map((r) => r.id));
+  const at = (lvl: number) =>
+    order.filter((c) => {
+      const p = pointNow(data.byCode.get(c), now);
+      return p.state === 'ok' && !p.delayed && p.lvl === lvl;
+    });
+  return [...at(0), ...at(1)].slice(0, n);
+}
 
-  const nq = normalizeQuery(q);
-  const results = useMemo(
-    () => (nq ? AREAS.filter(matchArea(nq)).sort((a, b) => (POPULAR_RANK[a.code] ?? 999) - (POPULAR_RANK[b.code] ?? 999)) : []),
-    [nq],
-  );
+type Sort = 'popular' | 'calm';
+/** 並び順・検索語は画面を移っても保つ（端末には保存しない） */
+let sortMode: Sort = 'popular';
+let lastQuery = '';
 
-  const top = POPULAR.slice(0, HOME_POPULAR_COUNT);
-  const popular =
-    sort === 'busyFirst'
-      ? [...top].sort((a, b) => firstBusyAt(data.byCode.get(a)) - firstBusyAt(data.byCode.get(b)) || POPULAR_RANK[a] - POPULAR_RANK[b])
-      : top;
-  const others = AREAS.filter((m) => m.cat === cat && !top.includes(m.code));
-  const summary = summaryLine(
-    top.map((c) => pointAt(data.byCode.get(c), offset)),
-    offset,
-    data.observedAt,
-  );
+export function HomeView({ data, now }: { data: AppData; now: number }) {
+  const [region, setRegion] = useState<RegionId>(getRegion);
+  const [sort, setSort] = useState<Sort>(sortMode);
+  const [q, setQ] = useState(lastQuery);
+  const hits = q.trim() ? searchAreas(q) : null;
+  const r = REGION_BY_ID[region];
+  const inRegion = AREAS.filter((a) => regionOf(a.code) === region).map((a) => a.code);
+  const codes = sort === 'popular' ? sortPopular(region, inRegion) : sortCalm(inRegion, data, now);
+  const hotel = hotelOf(usePlaces());
+  const picks = easyPicks(data, now);
+  const obs = data.observedAt ? t('time.atPointNow', { hm: fmtHM(data.observedAt) }) : t('state.stale');
+  const toList = () => document.getElementById('home-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const pick = (s: Sort) => {
+    sortMode = s;
+    setSort(s);
+  };
 
   return (
-    <main class="home">
-      <header class="top">
-        <h1>{t('app.name')}</h1>
-        <p class="top-src">{t('app.source')}</p>
-      </header>
-
-      <label class="search">
-        <IconSearch size={20} />
-        <input
-          type="search"
-          value={q}
-          placeholder={t('search.placeholder')}
-          aria-label={t('search.aria')}
-          enterKeyHint="search"
-          onInput={(e) => setQ((e.target as HTMLInputElement).value)}
-        />
-      </label>
-
-      <TimeTabs value={offset} onChange={setOffset} />
-
-      {nq ? (
-        <section class="sec">
-          <div class="sec-head">
-            <h2>{t('search.results')}</h2>
-            <span class="meta num">{t('search.count', { n: results.length })}</span>
-          </div>
-          {results.length ? (
-            <ul class="rows">
-              {results.map((m) => (
-                <AreaRow key={m.code} code={m.code} area={data.byCode.get(m.code)} offset={offset} />
-              ))}
-            </ul>
-          ) : (
-            <p class="empty">{t('search.none', { q })}</p>
+    <div class="page">
+      <Header />
+      <main class="main dense">
+        <p class="intro">{t('home.intro')}</p>
+        <form class="search" role="search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); }}>
+          <IconSearch />
+          <input
+            type="search"
+            value={q}
+            onInput={(e) => setQ((lastQuery = e.currentTarget.value))}
+            placeholder={t('search.placeholder')}
+            aria-label={t('search.label')}
+            enterKeyHint="search"
+            autoComplete="off"
+          />
+          {q && (
+            <button type="button" class="search-clear" onClick={() => setQ((lastQuery = ''))} aria-label={t('search.clear')}>
+              <IconClose size={18} />
+            </button>
           )}
-        </section>
-      ) : (
-        <>
-          <p class="summary">
-            {summary}
-            <span class="asof num">
-              {t('time.lastUpdated', { hm: fmtHM(data.snap.updatedAt) })}
-            </span>
-          </p>
+        </form>
 
-          <section class="sec">
-            <div class="sec-head">
-              <h2>{t('home.popular')}</h2>
-              <div class="textseg" role="group" aria-label={t('home.sort.aria')}>
-                {(['rank', 'busyFirst'] as Sort[]).map((s) => (
-                  <button key={s} class={sort === s ? 'on' : ''} aria-pressed={sort === s} onClick={() => setSort(s)}>
-                    {t(`home.sort.${s}`)}
-                  </button>
+
+        {hits ? (
+          <section class="sec" aria-labelledby="search-res">
+            <h2 id="search-res" class="list-title" aria-live="polite">
+              {hits.length ? t('search.count', { n: hits.length }) : t('search.none')}
+            </h2>
+            {hits.length > 0 && (
+              <ul class="hrows">
+                {hits.map((a) => (
+                  <AreaRow key={a.code} code={a.code} area={data.byCode.get(a.code)} now={now} />
                 ))}
-              </div>
-            </div>
-            <ul class="rows">
-              {popular.map((code) => (
-                <AreaRow key={code} code={code} area={data.byCode.get(code)} offset={offset} />
-              ))}
-            </ul>
+              </ul>
+            )}
           </section>
+        ) : (
+          <>
+        <nav class="actions" aria-label={t('home.actions')}>
+          <button type="button" onClick={toList}>
+            <IconPeople />
+            {t('home.act.crowd')}
+          </button>
+          <a href="#/my/naver">
+            <IconHangul />
+            {t('home.act.address')}
+          </a>
+          <a href={hotel ? `#/taxi/p/${hotel.id}` : '#/my/naver?hotel=1'}>
+            <IconBed />
+            {t('home.act.hotel')}
+          </a>
+        </nav>
 
-          <section class="sec">
-            <div class="sec-head">
-              <h2>{t('home.others')}</h2>
-              <span class="meta num">{t('home.othersCount', { n: AREAS.length })}</span>
+        {picks.length > 0 && (
+          <section class="picks" aria-labelledby="picks-title">
+            <div class="picks-head">
+              <h2 id="picks-title">{t('home.picks')}</h2>
+              <span class="meta num">{obs}</span>
             </div>
-            <div class="utabs" role="group" aria-label={t('home.categoryAria')}>
-              {CATS.map((c) => (
-                <button key={c} class={cat === c ? 'on' : ''} aria-pressed={cat === c} onClick={() => setCat(c)}>
-                  {t(`cat.${c}`)}
-                </button>
+            <ol>
+              {picks.map((c) => (
+                <li key={c}>
+                  <a href={`#/a/${c}`}>{AREA_BY_CODE[c].short}</a>
+                </li>
               ))}
-            </div>
-            <ul class="rows">
-              {others.map((m) => (
-                <AreaRow key={m.code} code={m.code} area={data.byCode.get(m.code)} offset={offset} />
-              ))}
-            </ul>
+            </ol>
           </section>
-        </>
-      )}
+        )}
 
-      <footer class="foot">
-        {t('source.full')}
-        <br />
-        {t('source.terms')}
-        <br />
-        {t('source.popNote')}
-        <br />
-        {t('source.cycle')}
-        <br />
-        {t('app.copyright')}
-      </footer>
-    </main>
+        <RegionTabs
+          value={region}
+          onChange={(v) => {
+            setRegion(v);
+            setRegionGlobal(v);
+          }}
+        />
+
+        <section class="sec" aria-labelledby="home-list">
+          <div class="list-head">
+            <h2 id="home-list">
+              {t('region.area', { ja: r.ja })}
+              <span class="sr">{t('home.statusSr')}</span>
+            </h2>
+            <div class="seg" role="group" aria-label={t('home.sortAria')}>
+              <button aria-pressed={sort === 'popular'} onClick={() => pick('popular')}>
+                {t('home.sortPopular')}
+              </button>
+              <button aria-pressed={sort === 'calm'} onClick={() => pick('calm')}>
+                {t('home.sortCalm')}
+              </button>
+            </div>
+          </div>
+          {/* データの時刻は定番スポットの見出しにある。無い時だけここに出す */}
+          {picks.length === 0 && <p class="band-note meta num">{obs}</p>}
+          <ul class="hrows">
+            {codes.map((c) => (
+              <AreaRow key={c} code={c} area={data.byCode.get(c)} now={now} />
+            ))}
+          </ul>
+        </section>
+          </>
+        )}
+        <Footer />
+      </main>
+    </div>
   );
 }

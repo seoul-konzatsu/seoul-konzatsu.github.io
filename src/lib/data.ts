@@ -1,17 +1,7 @@
 import type { AreaNow, Level, Snapshot } from '../../shared/types.ts';
-import { fmtHM, fmtWhen } from './format.ts';
-import { LEVELS } from './levels.ts';
-import { t } from '../i18n/index.ts';
 
 /** 自分たちのサイトの静的 JSON だけを読む（ソウル市 API は直接呼ばない） */
 export const DATA_URL: string = import.meta.env.VITE_DATA_URL || `${import.meta.env.BASE_URL}data/latest.json`;
-
-/** 表示する時間（いまから何時間後か） */
-export type Offset = 0 | 1 | 2 | 3 | 6 | 12;
-export const HOME_OFFSETS: Offset[] = [0, 1, 3, 6];
-export const MAP_OFFSETS: Offset[] = [0, 1, 2, 3, 6, 12];
-/** その時間の目安の時刻（正時に丸める） */
-export const offsetTime = (o: Offset, now = Date.now()) => Math.round((now + o * 3600_000) / 3600_000) * 3600_000;
 
 /**
  * 観測時刻からの経過で表示を変える。ソウル市データ自体が約30分遅れ、収集は15分ごと、
@@ -23,17 +13,16 @@ export const DELAY_MS = 90 * 60_000;
 export const HIDE_MS = 180 * 60_000;
 /** サイト全体のデータがこれより古ければ上部に注意を出す */
 export const SITE_DELAY_MS = 45 * 60_000;
-
-export type PointState = 'ok' | 'stale' | 'noforecast';
+/** 予報を見せる範囲（いまから） */
+export const FORECAST_SPAN_MS = 12 * 3600_000;
 
 export interface Point {
-  state: PointState;
+  state: 'ok' | 'stale';
   lvl: Level | null;
   min: number;
   max: number;
-  /** 値の時刻（実測 or 予測） */
+  /** 観測時刻 */
   t: string | null;
-  forecast: boolean;
   /** 更新が遅れている（前回値を表示中） */
   delayed: boolean;
 }
@@ -49,7 +38,7 @@ export class DataError extends Error {
 export async function loadSnapshot(): Promise<Snapshot> {
   let res: Response;
   try {
-    // ?t= で CDN・ブラウザのキャッシュを避ける
+    // ?t= でブラウザ・Service Worker のキャッシュを避ける（CDN はクエリを無視する）
     const sep = DATA_URL.includes('?') ? '&' : '?';
     res = await fetch(`${DATA_URL}${sep}t=${Date.now()}`, { cache: 'no-store' });
   } catch {
@@ -71,23 +60,10 @@ export async function loadSnapshot(): Promise<Snapshot> {
 
 const age = (a: AreaNow, now: number) => now - Date.parse(a.t);
 
-/** いま / +Nh の値 */
-export function pointAt(a: AreaNow | undefined, offset: Offset, now = Date.now()): Point {
-  if (!a || age(a, now) > HIDE_MS) return { state: 'stale', lvl: null, min: 0, max: 0, t: a?.t ?? null, forecast: false, delayed: false };
-  const delayed = !!a.stale || age(a, now) > DELAY_MS;
-  if (offset === 0) return { state: 'ok', lvl: a.lvl, min: a.min, max: a.max, t: a.t, forecast: false, delayed };
-  const target = now + offset * 3600_000;
-  let best: AreaNow['fc'][number] | null = null;
-  let bestD = Infinity;
-  for (const f of a.fc) {
-    const d = Math.abs(Date.parse(f.t) - target);
-    if (d < bestD) {
-      bestD = d;
-      best = f;
-    }
-  }
-  if (!best || bestD > 90 * 60_000) return { state: 'noforecast', lvl: null, min: 0, max: 0, t: null, forecast: true, delayed };
-  return { state: 'ok', lvl: best.lvl, min: best.min, max: best.max, t: best.t, forecast: true, delayed };
+/** いまの実測値 */
+export function pointNow(a: AreaNow | undefined, now = Date.now()): Point {
+  if (!a || age(a, now) > HIDE_MS) return { state: 'stale', lvl: null, min: 0, max: 0, t: a?.t ?? null, delayed: false };
+  return { state: 'ok', lvl: a.lvl, min: a.min, max: a.max, t: a.t, delayed: !!a.stale || age(a, now) > DELAY_MS };
 }
 
 export interface Bar {
@@ -95,59 +71,85 @@ export interface Bar {
   lvl: Level;
   min: number;
   max: number;
-  now: boolean;
-}
-
-/** グラフと見込み文の共通データ: 実測（いま）+ 予報（最大12本） */
-export function timeline(a: AreaNow): Bar[] {
-  return [
-    { t: a.t, lvl: a.lvl, min: a.min, max: a.max, now: true },
-    ...a.fc.filter((f) => f.t > a.t).slice(0, 12).map((f) => ({ ...f, now: false })),
-  ];
 }
 
 /**
- * 見込み文。必ず timeline() と同じデータ・同じ段階名から作る（グラフの色と一致）。
- * - いま空いている/ふつう → 最初に「やや混雑」以上になる時刻。なければ最初の変化。
- * - いま混雑系 → 最初に下がる時刻。
- * - 変化なし → 「明日9時まで空いている」
- * 日付をまたぐ時刻には必ず「明日」を付ける。
+ * いまから 12 時間の予報（ソウル市の予報値そのまま）。
+ * 予報は毎時ちょうど（例 23:00）の値なので、いまの時刻の 30 分前より後〜12 時間後までを使う。
+ * データが古ければ本数が減る（作り足さない）。
  */
-export function outlook(a: AreaNow | undefined, from: Point, now = Date.now()): string {
-  if (!a || from.state === 'stale') return t('state.stale');
-  if (from.delayed) return t('state.delayed', { hm: fmtHM(a.t) });
-  if (from.state === 'noforecast' || from.lvl === null) return t('state.noforecast');
-  const bars = timeline(a).filter((b) => from.t !== null && b.t > from.t);
-  if (!bars.length) return t('outlook.end');
-  const base = from.lvl;
-  const change = (b: Bar) => t('outlook.change', { when: fmtWhen(b.t, now), label: LEVELS[b.lvl].label });
-  if (base <= 1) {
-    const hit = bars.find((b) => b.lvl >= 2) ?? bars.find((b) => b.lvl !== base);
-    if (hit) return change(hit);
-  } else {
-    const hit = bars.find((b) => b.lvl < base);
-    if (hit) return change(hit);
+export function forecastWindow(a: AreaNow | undefined, now = Date.now()): Bar[] {
+  if (!a || age(a, now) > HIDE_MS) return [];
+  const from = now - 30 * 60_000;
+  const to = now + FORECAST_SPAN_MS;
+  return a.fc.filter((f) => {
+    const ms = Date.parse(f.t);
+    return ms > from && ms <= to;
+  });
+}
+
+export interface CalmRange {
+  first: string;
+  last: string;
+  /** いまの実測から続いている */
+  fromNow: boolean;
+}
+
+/**
+ * 「ゆったり」が続く時間帯。いまの実測が「ゆったり」ならそこから始める。
+ * 予報は毎時の値なので、続いている時刻をまとめるだけ（間を推測で埋めない）。
+ */
+export function calmRanges(a: AreaNow | undefined, bars: Bar[], now = Date.now()): CalmRange[] {
+  const p = pointNow(a, now);
+  const out: CalmRange[] = [];
+  let cur: CalmRange | null = null;
+  if (p.state === 'ok' && !p.delayed && p.lvl === 0 && a) {
+    cur = { first: a.t, last: a.t, fromNow: true };
+    out.push(cur);
   }
-  return t('outlook.steady', { until: fmtWhen(bars[bars.length - 1].t, now), label: LEVELS[base].label });
+  let prevMs = cur ? Date.parse(cur.first) : 0;
+  for (const b of bars) {
+    const ms = Date.parse(b.t);
+    if (b.lvl === 0 && cur && ms - prevMs <= 3600_000) cur.last = b.t;
+    else if (b.lvl === 0) {
+      cur = { first: b.t, last: b.t, fromNow: false };
+      out.push(cur);
+    } else cur = null;
+    prevMs = ms;
+  }
+  return out;
 }
 
-/** 「やや混雑」以上になる最初の時刻（ミリ秒）。予報内になければ Infinity。夜間の並び順に使う */
-export function firstBusyAt(a: AreaNow | undefined): number {
-  if (!a) return Infinity;
-  const b = timeline(a).find((x) => !x.now && x.lvl >= 2);
-  return b ? Date.parse(b.t) : Infinity;
+export interface HourCell {
+  /** その時間の始まり（例 15:00） */
+  t: number;
+  /** now: いまの実測 / fc: 予報 / none: データなし（推測で埋めない） */
+  kind: 'now' | 'fc' | 'none';
+  lvl: Level | null;
+  min: number;
+  max: number;
 }
 
-/** ホーム上部の要約 1 行 */
-export function summaryLine(points: Point[], offset: Offset, observedAt: string, now = Date.now()): string {
-  const ok = points.filter((p) => p.state === 'ok' && p.lvl !== null);
-  if (!ok.length) return t('summary.stale');
-  // いま = データの観測時刻、予報 = その時刻
-  const at = offset === 0 ? t('time.atPoint', { hm: fmtHM(observedAt) }) : t('time.around', { when: fmtWhen(offsetTime(offset, now), now) });
-  const busy = ok.filter((p) => (p.lvl as number) >= 2).length;
-  const calm = ok.filter((p) => p.lvl === 0).length;
-  const k = offset === 0 ? 'now' : 'fc';
-  if (busy) return t(`summary.busy.${k}`, { at, n: busy });
-  if (calm / ok.length >= 0.8) return t(`summary.calm.${k}`, { at });
-  return t(`summary.quiet.${k}`, { at });
+export const HOURS = 12;
+
+/**
+ * ホーム・詳細・共有カードで共通の 12 時間（いまの時刻が属する時間から 1 時間ごと）。
+ * 最初のマスはいまの実測（遅れていなければ）、その後はその時刻ちょうどの予報。無い時間は空白。
+ */
+export function hourCells(a: AreaNow | undefined, now = Date.now()): HourCell[] {
+  const h0 = Math.floor(now / 3600_000) * 3600_000;
+  const p = pointNow(a, now);
+  const fc = a && age(a, now) <= HIDE_MS ? a.fc : [];
+  return Array.from({ length: HOURS }, (_, i) => {
+    const t = h0 + i * 3600_000;
+    if (i === 0) return p.state === 'ok' && !p.delayed && p.lvl !== null ? { t, kind: 'now', lvl: p.lvl, min: p.min, max: p.max } : { t, kind: 'none', lvl: null, min: 0, max: 0 };
+    const f = fc.find((x) => Date.parse(x.t) === t);
+    return f ? { t, kind: 'fc', lvl: f.lvl, min: f.min, max: f.max } : { t, kind: 'none', lvl: null, min: 0, max: 0 };
+  });
 }
+
+/** 12 時間の最初と最後の時刻（見出しの「15時〜翌2時」用） */
+export const hourSpan = (now = Date.now()) => {
+  const h0 = Math.floor(now / 3600_000) * 3600_000;
+  return [h0, h0 + (HOURS - 1) * 3600_000] as const;
+};

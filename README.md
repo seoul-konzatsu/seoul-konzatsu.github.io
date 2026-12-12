@@ -34,8 +34,6 @@ npm run dev            # http://localhost:5173
 | 名前 | 必須 | 用途 |
 |---|---|---|
 | `SEOUL_API_KEY` | 必須 | ソウル市オープンデータの認証キー。`VITE_` を付けない |
-| `VITE_SUPABASE_URL` | 任意 | 体感投票の保存先。未設定ならこの端末だけに保存 |
-| `VITE_SUPABASE_ANON_KEY` | 任意 | 同上 |
 | `VITE_DATA_URL` | 任意 | データの取得先を変える場合だけ |
 
 GitHub リポジトリ設定:

@@ -15,11 +15,12 @@
     "geojson": "node scripts/build-geojson.ts data-src/areas",
     "icons": "node scripts/make-icons.ts",
     "collect": "node --env-file=.env scripts/collect-snapshot.ts dist/data/latest.json",
-    "validate": "node scripts/validate-snapshot.ts dist/data/latest.json"
+    "validate": "node scripts/validate-snapshot.ts dist/data/latest.json",
+    "addr-data": "node scripts/build-addr-data.ts",
+    "test:addr": "node scripts/test-naver-addr.ts"
   },
   "dependencies": {
     "@fontsource/noto-sans-jp": "5.3.2",
-    "@supabase/supabase-js": "2.120.0",
     "maplibre-gl": "6.21.0",
     "preact": "11.3.0"
   },
