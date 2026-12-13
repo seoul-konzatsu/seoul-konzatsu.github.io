@@ -142,47 +142,84 @@ async function collectCulture(): Promise<CultureEvent[]> {
 }
 
 // ---- 翻訳（DeepL）: 行事名と交通規制の文。同じ文は前回の訳を使い、訳し直さない ----
-/** 1 回の実行で DeepL に送る文字数の上限（無料枠は月 50 万字） */
+// 契約は DeepL API Developer（総量 100 万字、毎月の初期化なし）。使い切らないよう、累計 80 万字で翻訳を止める。
+// 一回の実行で送る量にも上限を付ける。キーの誤り・上限超えでも収集は止めず、韓国語の原文だけを出す。
+/** 累計の使用量がこれを超えたら翻訳しない */
+const DEEPL_STOP_AT = 800_000;
+/** 1 回の実行で DeepL に送る文字数の上限 */
 const MAX_CHARS_PER_RUN = 30_000;
 type Translatable = { src: string; ja?: string };
+const deeplHost = deeplKey.endsWith(':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com';
+const deeplHeaders = { Authorization: `DeepL-Auth-Key ${deeplKey}` };
+
+/** DeepL の累計使用量（/v2/usage）。取れなければ null */
+async function deeplUsage(): Promise<{ count: number; limit: number } | null> {
+  try {
+    const r = await fetch(`${deeplHost}/v2/usage`, { headers: deeplHeaders, signal: AbortSignal.timeout(30_000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const j = (await r.json()) as { character_count?: number; character_limit?: number };
+    if (!Number.isFinite(j.character_count) || !Number.isFinite(j.character_limit)) throw new Error('応答の形がおかしい');
+    return { count: j.character_count!, limit: j.character_limit! };
+  } catch (e) {
+    console.log(`::warning::DeepL の使用量を取得できませんでした: ${hide(String(e)).slice(0, 160)}`);
+    return null;
+  }
+}
+
 async function translate(items: Translatable[]): Promise<boolean> {
   const cache = new Map<string, string>();
   for (const ev of prev?.events ?? []) if (ev.ja) cache.set(ev.t, ev.ja);
   for (const c of prev?.controls ?? []) if (c.ja) cache.set(c.ko, c.ja);
   const todo = [...new Set(items.filter((x) => !cache.has(x.src)).map((x) => x.src))];
-  stat.textsCached = items.length - items.filter((x) => !cache.has(x.src)).length;
+  stat.textsCached = items.filter((x) => cache.has(x.src)).length;
   stat.textsToTranslate = todo.length;
-  if (deeplKey) {
-    const host = deeplKey.endsWith(':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com';
+  stat.deeplHost = deeplKey ? (deeplKey.endsWith(':fx') ? 'api-free' : 'api') : 'none';
+  if (deeplKey && todo.length) {
+    // 使用量が分からない時は、上限を超えないことを確かめられないので訳さない
+    const before = await deeplUsage();
+    if (before) {
+      stat.deeplUsedBefore = before.count;
+      stat.deeplLimit = before.limit;
+    }
+    const budget = before ? Math.min(MAX_CHARS_PER_RUN, DEEPL_STOP_AT - before.count, before.limit - before.count) : 0;
+    if (before && budget <= 0)
+      console.log(`::warning::DeepL の累計使用量が ${before.count} 字（止める目安 ${DEEPL_STOP_AT} 字）なので翻訳を止めています`);
     let sent = 0;
-    for (let i = 0; i < todo.length; i += 50) {
+    const queue = todo.filter((t) => t.length <= budget);
+    for (let i = 0; i < queue.length; ) {
       const batch: string[] = [];
-      for (const t of todo.slice(i, i + 50)) {
-        if (sent + t.length > MAX_CHARS_PER_RUN) break;
-        batch.push(t);
-        sent += t.length;
+      while (i < queue.length && batch.length < 50 && sent + queue[i].length <= budget) {
+        batch.push(queue[i]);
+        sent += queue[i].length;
+        i++;
       }
       if (!batch.length) break;
       try {
-        const r = await fetch(`${host}/v2/translate`, {
+        const r = await fetch(`${deeplHost}/v2/translate`, {
           method: 'POST',
-          headers: { Authorization: `DeepL-Auth-Key ${deeplKey}`, 'Content-Type': 'application/json' },
+          headers: { ...deeplHeaders, 'Content-Type': 'application/json' },
           body: JSON.stringify({ text: batch, source_lang: 'KO', target_lang: 'JA', preserve_formatting: true }),
           signal: AbortSignal.timeout(60_000),
         });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        // 403 = キーの誤り、456 = 上限超え
+        if (!r.ok) throw new Error(`HTTP ${r.status}${r.status === 456 ? '（上限超え）' : r.status === 403 ? '（キーが使えない）' : ''}`);
         const j = (await r.json()) as { translations: { text: string }[] };
         batch.forEach((t, k) => {
           const ja = j.translations[k]?.text?.trim();
           if (ja) cache.set(t, ja);
         });
       } catch (e) {
+        sent -= batch.reduce((n, t) => n + t.length, 0);
         // 翻訳できなくても韓国語だけで出す
         console.log(`::warning::DeepL で翻訳できませんでした: ${hide(String(e)).slice(0, 160)}`);
         break;
       }
     }
     stat.charsSentToDeepL = sent;
+    if (before && sent) {
+      const after = await deeplUsage();
+      if (after) stat.deeplUsedAfter = after.count;
+    }
   }
   for (const x of items) if (cache.has(x.src)) x.ja = cache.get(x.src);
   return items.some((x) => x.ja);
