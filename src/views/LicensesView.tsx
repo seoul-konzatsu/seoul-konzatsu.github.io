@@ -34,6 +34,15 @@ export function LicensesView() {
         </section>
 
         <section class="sec">
+          <h2 class="sec-title">{t('lic.toilet')}</h2>
+          <p>{t('lic.toiletBody')}</p>
+          <ul class="lic-list">
+            <li>{t('lic.toiletSeoul')}</li>
+            <li>{t('lic.toiletMetro')}</li>
+          </ul>
+        </section>
+
+        <section class="sec">
           <h2 class="sec-title">{t('lic.addr')}</h2>
           <p>{t('lic.addrBody')}</p>
           <ul class="lic-list">

@@ -17,7 +17,8 @@
     "collect": "node --env-file=.env scripts/collect-snapshot.ts dist/data/latest.json",
     "validate": "node scripts/validate-snapshot.ts dist/data/latest.json",
     "addr-data": "node scripts/build-addr-data.ts",
-    "test:addr": "node scripts/test-naver-addr.ts"
+    "test:addr": "node scripts/test-naver-addr.ts",
+    "toilets": "node --env-file=.env scripts/collect-toilets.ts .cache/toilets/toilets.json"
   },
   "dependencies": {
     "@fontsource/noto-sans-jp": "5.3.2",

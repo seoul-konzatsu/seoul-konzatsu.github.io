@@ -82,6 +82,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      # トイレのデータ（toilets.yml の artifact）を読むため
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,6 +101,24 @@ jobs:
         with:
           name: snapshot-${{ inputs.round }}
           path: dist/data
+      - name: Toilet data (made once a day by toilets.yml)
+        # いちばん新しい成功した実行の artifact を使う。無ければ、いま公開中のサイトのものを引き継ぐ。
+        # どちらも無ければトイレの画面だけが「読み込めません」になる（混雑の配信は止めない）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PREV_URL: ${{ vars.SITE_URL }}data/toilets.json
+        run: |
+          id=$(gh run list -R "$REPO" --workflow toilets.yml --status success -L 1 --json databaseId --jq '.[0].databaseId // empty' || true)
+          if [ -n "$id" ] && gh run download "$id" -R "$REPO" -n toilets -D dist/data; then
+            echo "toilets.json: run $id"
+          elif curl -fsS --max-time 30 "$PREV_URL" -o dist/data/toilets.json; then
+            echo "toilets.json: 公開中のものを引き継ぎ"
+          else
+            rm -f dist/data/toilets.json
+            echo "::warning::トイレのデータがありません"
+          fi
+          if [ -f dist/data/toilets.json ]; then node scripts/validate-toilets.ts dist/data/toilets.json; fi
       - name: Validate data
         run: node scripts/validate-snapshot.ts dist/data/latest.json
       - name: Make sure no source maps are published

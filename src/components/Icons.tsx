@@ -34,3 +34,5 @@ export const IconPeople = ({ size = 24 }: P) => svg(size, <path d="M9 11a3.5 3.5
 export const IconTranslate = ({ size = 24 }: P) => svg(size, <path d="M6 3.5h7l4 4V12M13 3.5V8h4M6 3.5v17h6M9 10.5h3M9 14h2M14.5 17.5h6m-2.5-2.5 2.5 2.5-2.5 2.5" />);
 /** 電話（受話器） */
 export const IconPhone = ({ size = 24 }: P) => svg(size, <path d="M5 4h3.5l1.5 4-2 1.5a11 11 0 0 0 6.5 6.5L16 14l4 1.5V19a1.5 1.5 0 0 1-1.6 1.5C10.6 20 4 13.4 3.5 5.6A1.5 1.5 0 0 1 5 4Z" />);
+/** トイレ（便器を横から見た形） */
+export const IconToilet = ({ size = 22 }: P) => svg(size, <path d="M7 3h4v7M5 10h14a7 7 0 0 1-7 7h-1l1 4H7l1-4.5A7 7 0 0 1 5 10z" />);

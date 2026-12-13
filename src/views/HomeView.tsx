@@ -11,7 +11,7 @@ import { RegionTabs, getRegion, setRegionGlobal } from '../components/RegionTabs
 import { AreaRow } from '../components/AreaRow.tsx';
 import { EmergencyCalls } from '../components/EmergencyCalls.tsx';
 import { Footer } from '../components/Footer.tsx';
-import { IconSearch, IconClose, IconPeople, IconTranslate } from '../components/Icons.tsx';
+import { IconSearch, IconClose, IconPeople, IconTranslate, IconToilet } from '../components/Icons.tsx';
 import { searchAreas } from '../lib/search.ts';
 import { t } from '../i18n/index.ts';
 
@@ -132,7 +132,10 @@ export function HomeView({ data, now }: { data: AppData; now: number }) {
             <IconTranslate />
             {t('home.act.address')}
           </a>
-          {/* 3 つ目の枠は今後の機能用（ホテルへは下のタブバーにある） */}
+          <a href="#/toilet">
+            <IconToilet />
+            {t('home.act.toilet')}
+          </a>
         </nav>
 
         {calm !== null && (

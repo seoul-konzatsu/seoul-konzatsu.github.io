@@ -34,19 +34,31 @@ function out(go: boolean, reason: string) {
 
 const WAITING = new Set(['queued', 'pending', 'waiting', 'requested', 'in_progress']);
 
+// 前回の収集開始は最初に 1 度だけ調べる（待っている間はほかの実行は収集しない: 同時に動くのは 1 実行だけ）
+let lastCollectCache: number | null = null;
+
 async function state() {
   const self = await api(`/actions/runs/${runId}`);
   const runs = (await api(`/actions/workflows/${self.workflow_id}/runs?per_page=10`)).workflow_runs as any[];
   const newer = runs.find((r) => r.id !== runId && WAITING.has(r.status) && Date.parse(r.created_at) > Date.parse(self.created_at));
-  // 収集ジョブ（"collect" または "… / collect"）の開始時刻の最新
+  if (lastCollectCache !== null) return { newer, lastCollect: lastCollectCache };
+  // 収集ジョブ（"collect" または "… / collect"）の開始時刻の最新。
+  // push のたびに順番待ちの実行が入れ替わり、取り消された実行（ジョブなし）が並ぶので、直近 10 実行をすべて見る
   let lastCollect = 0;
-  for (const r of runs.slice(0, 4)) {
-    const jobs = (await api(`/actions/runs/${r.id}/jobs?per_page=100&filter=latest`)).jobs as any[];
+  for (const r of runs) {
+    // 1 実行のジョブは最大 111 個（22 回 × 5 + plan）なので 2 ページ目まで見る
+    const jobs: any[] = [];
+    for (let page = 1; page <= 2; page++) {
+      const got = (await api(`/actions/runs/${r.id}/jobs?per_page=100&page=${page}&filter=latest`)).jobs as any[];
+      jobs.push(...got);
+      if (got.length < 100) break;
+    }
     for (const j of jobs) {
       if (!/(^|\/ )collect$/.test(j.name) || !j.started_at || j.conclusion === 'skipped') continue;
       lastCollect = Math.max(lastCollect, Date.parse(j.started_at));
     }
   }
+  lastCollectCache = lastCollect;
   return { newer, lastCollect };
 }
 

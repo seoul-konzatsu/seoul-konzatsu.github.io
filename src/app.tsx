@@ -16,6 +16,7 @@ import { t } from './i18n/index.ts';
 
 const MapView = lazy(() => import('./views/MapView.tsx').then((m) => ({ default: m.MapView })));
 // 住所変換のデータ（約 33 KB）は貼り付け画面を開いたときだけ読む（同じサイトのファイル。Service Worker が先に保存する）
+const ToiletView = lazy(() => import('./views/ToiletView.tsx').then((m) => ({ default: m.ToiletView })));
 const NaverPasteView = lazy(() => import('./views/NaverPasteView.tsx').then((m) => ({ default: m.NaverPasteView })));
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -28,7 +29,7 @@ export interface AppData {
 }
 
 /** 混雑データが無くても開ける画面（韓国語で見せる・マイ行き先） */
-const OFFLINE_OK: Route['name'][] = ['taxiPlace', 'my', 'naverPaste'];
+const OFFLINE_OK: Route['name'][] = ['taxiPlace', 'my', 'naverPaste', 'toilet', 'licenses'];
 
 export function App() {
   const [route, setRoute] = useState<Route>(parseHash);
@@ -91,6 +92,12 @@ export function App() {
   if (route.name === 'taxiPlace') body = <TaxiView placeId={route.id} />;
   else if (route.name === 'my') body = <MyView />;
   else if (route.name === 'licenses') body = <LicensesView />;
+  else if (route.name === 'toilet')
+    body = (
+      <Suspense fallback={<div class="status"><div class="spinner" /></div>}>
+        <ToiletView />
+      </Suspense>
+    );
   else if (route.name === 'naverPaste')
     body = (
       <Suspense fallback={<div class="status"><div class="spinner" /></div>}>

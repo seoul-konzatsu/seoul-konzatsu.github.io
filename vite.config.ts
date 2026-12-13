@@ -67,6 +67,17 @@ function localData(apiKey: string): Plugin {
     configureServer(server) {
       if (!apiKey) console.warn('\n[data] SEOUL_API_KEY が .env にありません。\n');
       else ensureFresh()?.catch(() => {});
+      // トイレのデータ: ローカルでは npm run toilets で作った .cache/toilets/toilets.json を返す
+      server.middlewares.use('/data/toilets.json', (_req, res) => {
+        res.setHeader('content-type', 'application/json; charset=utf-8');
+        const f = '.cache/toilets/toilets.json';
+        if (!existsSync(f)) {
+          res.statusCode = 404;
+          res.end(JSON.stringify({ error: 'npm run toilets を実行してください' }));
+          return;
+        }
+        res.end(readFileSync(f));
+      });
       server.middlewares.use('/data/latest.json', async (_req, res) => {
         res.setHeader('content-type', 'application/json; charset=utf-8');
         res.setHeader('cache-control', 'no-store');
@@ -149,6 +160,12 @@ export default defineConfig(({ mode }) => {
               urlPattern: ({ url }) => url.pathname.endsWith('/data/latest.json'),
               handler: 'NetworkFirst',
               options: { cacheName: 'snapshot', networkTimeoutSeconds: 6, expiration: { maxEntries: 2 } },
+            },
+            {
+              // トイレのデータ（1 日 1 回更新）: 一度読んだら通信が悪くても使えるように
+              urlPattern: ({ url }) => url.pathname.endsWith('/data/toilets.json'),
+              handler: 'StaleWhileRevalidate',
+              options: { cacheName: 'toilets', expiration: { maxEntries: 1 } },
             },
             {
               urlPattern: ({ request }) => request.destination === 'font',

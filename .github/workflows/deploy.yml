@@ -8,6 +8,14 @@ on:
   schedule:
     # 混み合う正時を避ける
     - cron: '7,22,37,52 * * * *'
+  # main に push したら新しい実行が順番待ちに入り、いまの実行は次の回の頭で引き継ぐ（手動実行は不要）。
+  # 引き継いだ実行も「前回の収集開始から 15 分」を待ってから収集するので、ソウル市 API は 15 分に 1 回のまま。
+  # 文書だけの変更では配信し直さない。
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   workflow_dispatch:
 
 permissions: {}

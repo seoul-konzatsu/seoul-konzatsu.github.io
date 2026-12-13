@@ -7,7 +7,8 @@ export type Route =
   | { name: 'taxiPlace'; id: string }
   | { name: 'my' }
   | { name: 'naverPaste' }
-  | { name: 'licenses' };
+  | { name: 'licenses' }
+  | { name: 'toilet' };
 
 const isCode = (s?: string) => !!s && /^POI\d{3}$/.test(s);
 const isId = (s?: string) => !!s && /^[a-z0-9]{6,20}$/.test(s);
@@ -17,6 +18,7 @@ export function parseHash(hash = location.hash): Route {
   const [seg, a, b] = path.split('/');
   if (seg === 'map') return { name: 'map' };
   if (seg === 'licenses') return { name: 'licenses' };
+  if (seg === 'toilet') return { name: 'toilet' };
   if (seg === 'a' && isCode(a)) return { name: 'area', code: a };
   if (seg === 'share' && isCode(a)) return { name: 'share', code: a };
   // 旧 URL: 121 か所の「韓国語で見せる」は廃止。詳細画面を開く
