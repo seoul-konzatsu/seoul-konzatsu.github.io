@@ -7,11 +7,46 @@ import { AREA_CODES } from './shared/areas.ts';
 import { validateSnapshot } from './shared/validate.ts';
 import type { Snapshot } from './shared/types.ts';
 
+/** 開発・ローカル確認用: 手元にデータが無い時は、実際のサイトの公開データ（静的 JSON）を代わりに返す */
+const LIVE_SITE = 'https://seoul-konzatsu.github.io/';
+const DATA_FILES = ['latest.json', 'toilets.json', 'events.json'];
+type Res = { statusCode: number; setHeader(k: string, v: string): void; end(b?: string | Buffer): void };
+async function sendLive(res: Res, name: string, siteUrl: string) {
+  res.setHeader('content-type', 'application/json; charset=utf-8');
+  res.setHeader('cache-control', 'no-store');
+  try {
+    const r = await fetch(`${siteUrl}data/${name}?t=${Date.now()}`, { signal: AbortSignal.timeout(20_000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    res.setHeader('x-data-source', 'live-site');
+    res.end(Buffer.from(await r.arrayBuffer()));
+  } catch (e) {
+    res.statusCode = 502;
+    res.end(JSON.stringify({ error: `LIVE_FETCH_FAILED: ${e instanceof Error ? e.message : e}` }));
+  }
+}
+
+/**
+ * vite preview（ローカルで配信物を確かめる時）: dist/data に無いデータは実際のサイトの公開データを返す。
+ * vite build には関係しない（配信物は変わらない）。
+ */
+function previewLiveData(siteUrl: string): Plugin {
+  return {
+    name: 'preview-live-data',
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const name = (req.url ?? '').split('?')[0].replace(/^.*\/data\//, '');
+        if (!(req.url ?? '').includes('/data/') || !DATA_FILES.includes(name) || existsSync(`dist/data/${name}`)) return next();
+        void sendLive(res, name, siteUrl);
+      });
+    },
+  };
+}
+
 /**
  * ローカル開発用: 本番（GitHub Actions → Pages）と同じ形の /data/latest.json を返す。
  * 取得方法も本番と同じ（同時 3 件・間隔 300ms）。認証キーはこの Node プロセスでだけ使う。
  */
-function localData(apiKey: string): Plugin {
+function localData(apiKey: string, siteUrl: string): Plugin {
   const TTL = 15 * 60 * 1000;
   const CACHE_FILE = '.cache/latest.json';
   let snap: Snapshot | null = null;
@@ -71,38 +106,27 @@ function localData(apiKey: string): Plugin {
       server.middlewares.use('/data/toilets.json', (_req, res) => {
         res.setHeader('content-type', 'application/json; charset=utf-8');
         const f = '.cache/toilets/toilets.json';
-        if (!existsSync(f)) {
-          res.statusCode = 404;
-          res.end(JSON.stringify({ error: 'npm run toilets を実行してください' }));
-          return;
-        }
+        // 手元に無ければ実際のサイトの公開データ
+        if (!existsSync(f)) return void sendLive(res, 'toilets.json', siteUrl);
         res.end(readFileSync(f));
       });
       // 予定のデータ: ローカルでは node scripts/collect-events.ts .cache/events/events.json で作ったものを返す
       server.middlewares.use('/data/events.json', (_req, res) => {
         res.setHeader('content-type', 'application/json; charset=utf-8');
         const f = '.cache/events/events.json';
-        if (!existsSync(f)) {
-          res.statusCode = 404;
-          res.end(JSON.stringify({ error: 'collect-events を実行してください' }));
-          return;
-        }
+        if (!existsSync(f)) return void sendLive(res, 'events.json', siteUrl);
         res.end(readFileSync(f));
       });
       server.middlewares.use('/data/latest.json', async (_req, res) => {
         res.setHeader('content-type', 'application/json; charset=utf-8');
         res.setHeader('cache-control', 'no-store');
-        if (!apiKey) {
-          res.statusCode = 503;
-          res.end(JSON.stringify({ error: 'NO_KEY' }));
-          return;
-        }
+        // キーが無い・取得に失敗した時は実際のサイトの公開データ
+        if (!apiKey) return void sendLive(res, 'latest.json', siteUrl);
         const p = ensureFresh();
         if (!snap && p) await p.catch(() => {});
         if (!snap) {
-          res.statusCode = 502;
-          res.end(JSON.stringify({ error: lastError ?? 'UNAVAILABLE' }));
-          return;
+          console.warn(`[data] ${lastError ?? 'UNAVAILABLE'}: 実際のサイトの公開データを返します`);
+          return void sendLive(res, 'latest.json', siteUrl);
         }
         res.end(JSON.stringify(snap));
       });
@@ -140,7 +164,8 @@ export default defineConfig(({ mode }) => {
     // GitHub Pages の公開パス（組織サイトなら "/"、プロジェクトサイトなら "/<repo>/"）
     base: env.BASE_PATH || '/',
     plugins: [
-      localData(env.SEOUL_API_KEY ?? ''),
+      localData(env.SEOUL_API_KEY ?? '', env.LIVE_DATA_URL || LIVE_SITE),
+      previewLiveData(env.LIVE_DATA_URL || LIVE_SITE),
       stripSourceMapComments(),
       preact(),
       VitePWA({
