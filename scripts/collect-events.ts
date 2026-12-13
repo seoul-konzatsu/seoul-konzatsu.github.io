@@ -6,7 +6,8 @@
 //   FORCE_CULTURE=1  前回から 20 時間たっていなくてもイベントを取り直す
 //   ACC_IN / CULTURE_IN  ローカルの検証用（API の代わりに読むファイル）
 // 呼び出し回数: 交通規制 1 回（実行ごと）、イベント約 20 回（1 日 1 回。1,000 件ずつ、全約 2 万件）、DeepL は新しい行事名がある時だけ。
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import {
   areasAt,
   kstDate,
@@ -221,6 +222,7 @@ if (await translate(data.events)) data.mt = 'DeepL';
 
 const json = JSON.stringify(data);
 if ((key && json.includes(key)) || (deeplKey && json.includes(deeplKey))) throw new Error('認証キーが出力に含まれています');
+mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, json);
 stat.bytes = Buffer.byteLength(json);
 console.log(JSON.stringify(stat, null, 2));
