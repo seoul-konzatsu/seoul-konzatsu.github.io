@@ -18,7 +18,7 @@
     "validate": "node scripts/validate-snapshot.ts dist/data/latest.json",
     "addr-data": "node scripts/build-addr-data.ts",
     "test:addr": "node scripts/test-naver-addr.ts",
-    "toilets": "node --env-file=.env scripts/collect-toilets.ts .cache/toilets/toilets.json"
+    "toilets": "node --env-file=.env scripts/collect-toilets.ts .cache/toilets/toilets.json --update-station-snapshot"
   },
   "dependencies": {
     "@fontsource/noto-sans-jp": "5.3.2",

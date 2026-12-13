@@ -92,9 +92,26 @@ const JIS_LEVEL1 = (() => {
   return set;
 })();
 
-/** 駅名の「한자」から括弧書きを外し、日本で読める漢字だけなら返す（互換漢字は NFC で通常の字に直す） */
+/**
+ * 旧字体 → 新字体（OpenCC JPShinjitaiCharacters, Apache-2.0。data/jp-shinjitai.tsv）。例 廳→庁 國→国 驛→駅。
+ * 表は「新字体<TAB>旧字体 …」なので逆向きに引く。表に無い字はそのまま。
+ */
+const TO_SHINJITAI = (() => {
+  const m = new Map<string, string>();
+  for (const l of readFileSync(new URL('../data/jp-shinjitai.tsv', import.meta.url), 'utf8').split(/\r?\n/)) {
+    if (!l || l.startsWith('#')) continue;
+    const [shin, olds] = l.split('\t');
+    for (const o of (olds ?? '').split(' ')) if (o && o !== shin) m.set(o, shin);
+  }
+  return m;
+})();
+
+/**
+ * 駅名の「한자」から括弧書きを外し、互換漢字を NFC で通常の字に、旧字体を新字体に直してから、
+ * 日本で読める漢字だけなら返す。
+ */
 function usableKanji(raw: string): string | undefined {
-  const k = raw.replace(/[(（].*$/, '').trim().normalize('NFC');
+  const k = [...raw.replace(/[(（].*$/, '').trim().normalize('NFC')].map((c) => TO_SHINJITAI.get(c) ?? c).join('');
   if (!k) return undefined;
   return [...k].every((c) => /[0-9]/.test(c) || JIS_LEVEL1.has(c)) ? k : undefined;
 }
@@ -149,8 +166,29 @@ const raw = await fetchAll('mgisToiletPoi', process.env.RAW_IN);
  * 交通公社の駅のトイレの CSV の緯度・経度は、隣の駅の座標になっている行が多い（2026-12 に確認: 照合できた 209 駅中 81 駅が 400m 以上ずれ）。
  * 路線と駅名（括弧書きと 역 を外す・改称は新しい名前）で引き、見つからない駅のトイレは出さない（推測で座標を付けない）。
  */
-const master = await fetchAll('subwayStationMaster', process.env.STATION_MASTER_IN);
-if (master.length < 500) throw new Error(`駅マスタの件数が少なすぎます: ${master.length}`);
+const SNAPSHOT = new URL('../data/station-master.json', import.meta.url);
+const okMaster = (rows: any[]) =>
+  Array.isArray(rows) && rows.length >= 500 && rows.every((m) => m.BLDN_NM && m.ROUTE && Number.isFinite(Number(m.LAT)) && Number.isFinite(Number(m.LOT)));
+/** 駅マスタ: API が成功したらそれを使う（--update-station-snapshot を付けた時だけ data/station-master.json を上書き）。失敗・終了時は保存してあるスナップショット */
+async function loadMaster(): Promise<{ rows: any[]; source: string }> {
+  try {
+    const rows = await fetchAll('subwayStationMaster', process.env.STATION_MASTER_IN);
+    if (!okMaster(rows)) throw new Error(`件数・形がおかしい: ${rows?.length}`);
+    if (process.argv.includes('--update-station-snapshot')) {
+      const slim = rows
+        .map((m) => ({ BLDN_ID: m.BLDN_ID, BLDN_NM: m.BLDN_NM, ROUTE: m.ROUTE, LAT: m.LAT, LOT: m.LOT }))
+        .sort((a, b) => String(a.BLDN_ID).localeCompare(String(b.BLDN_ID)) || a.ROUTE.localeCompare(b.ROUTE));
+      writeFileSync(SNAPSHOT, JSON.stringify(slim, null, 0).replace(/\},\{/g, '},\n{') + '\n');
+    }
+    return { rows, source: 'api' };
+  } catch (e) {
+    const rows = JSON.parse(readFileSync(SNAPSHOT, 'utf8'));
+    if (!okMaster(rows)) throw new Error('駅マスタのスナップショットも使えません');
+    console.log(`::warning::駅マスタを API から取れなかったので、保存してあるスナップショットを使います: ${hide(String(e)).slice(0, 200)}`);
+    return { rows, source: 'snapshot' };
+  }
+}
+const { rows: master, source: masterSource } = await loadMaster();
 function stationCoord(name: string, line: string): { la: number; lo: number } | undefined {
   const old = normStation(name);
   const ko = RENAMED[`${line}|${old}`] ?? old;
@@ -165,7 +203,7 @@ function stationCoord(name: string, line: string): { la: number; lo: number } | 
   const c = pick(same[0]);
   return same.every((m) => distanceM(c, pick(m)) <= 300) ? c : undefined;
 }
-const stat: Record<string, number> = { apiRows: raw.length };
+const stat: Record<string, number | string> = { apiRows: raw.length };
 if (raw.length < MIN_ROWS) throw new Error(`件数が少なすぎます: ${raw.length}`);
 
 // --- 1. ソウル市の公衆トイレ
@@ -250,7 +288,7 @@ for (const r of metro.rows) {
   } else stNoJa.add(r['역명']);
   st.push(t);
 }
-Object.assign(stat, { metroRows: metro.rows.length, metroBlankLines: metro.blank, metroNoCoord: stNoCoord, metroKept: st.length, stationJa: stJa, stationKanji: stKj, stationNoJa: stNoJa.size });
+Object.assign(stat, { metroRows: metro.rows.length, metroBlankLines: metro.blank, metroNoCoord: stNoCoord, metroKept: st.length, stationJa: stJa, stationKanji: stKj, masterSource, stationNoJa: stNoJa.size });
 if (stNoCoordNames.size) console.log('駅マスタに座標が無い駅（出さない）:', [...stNoCoordNames].join(', '));
 if (stNoJa.size) console.log('日本語の駅名が見つからない駅（韓国語のまま）:', [...stNoJa].join(', '));
 
