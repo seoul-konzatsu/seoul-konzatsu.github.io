@@ -40,6 +40,7 @@ export function LicensesView() {
             <li>{t('lic.toiletSeoul')}</li>
             <li>{t('lic.toiletMetro')}</li>
             <li>{t('lic.toiletStationNames')}</li>
+            <li>{t('lic.toiletStationCoords')}</li>
           </ul>
         </section>
 

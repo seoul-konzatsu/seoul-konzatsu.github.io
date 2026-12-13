@@ -3,11 +3,12 @@
 // 1. ソウル市「서울시 공중화장실 위치정보」（OA-22586, Open API mgisToiletPoi）を全件取得
 // 2. ソウル交通公社「역사공중화장실정보」（OA-22501, data/metro-toilets.csv。元は EUC-KR の CSV を UTF-8 に変換）
 // 3. ソウル交通公社「역명다국어표기」（公共データポータル 15044232, data/metro-station-names.csv）の公式の日本語の駅名
-// 3. 検査: 座標なし・ソウル市の外の座標・重複を外す。駅のトイレは 2 の方を使う（改札の内外・出口が分かるため）
-// 4. data/toilets.json の形（shared/toilets.ts）で書き出し、検査の数字を表示する
+// 4. ソウル市「서울시 역사마스터 정보」（OA-21232, Open API subwayStationMaster）の駅の座標（2 の CSV の座標は使わない）
+// 5. 検査: 座標なし・ソウル市の外の座標・重複を外す。駅のトイレは 2 の方を使う（改札の内外・出口が分かるため）
+// 6. data/toilets.json の形（shared/toilets.ts）で書き出し、検査の数字を表示する
 //
 // 使い方: node --env-file=.env scripts/collect-toilets.ts out/toilets.json
-//   RAW_IN=path を付けると API の代わりにその JSON（API の row 配列）を読む（ローカル確認用）
+//   RAW_IN=path / STATION_MASTER_IN=path を付けると API の代わりにその JSON（API の row 配列）を読む（ローカル確認用）
 // 認証キー（SEOUL_API_KEY）は表示しない・出力に入れない。
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -16,14 +17,14 @@ import { distanceM, inSeoul, parseHours, TOILET_KINDS, type Toilet, type ToiletD
 const out = process.argv[2];
 if (!out) throw new Error('出力先を指定してください');
 const key = process.env.SEOUL_API_KEY ?? '';
-const SERVICE = 'mgisToiletPoi';
 /** これより少なければ取得の失敗とみなして書き出さない（2026-12 時点で 4,547 件） */
 const MIN_ROWS = 4000;
 
 const hide = (s: string) => (key ? s.split(key).join('***') : s);
 
-async function fetchAll(): Promise<any[]> {
-  if (process.env.RAW_IN) return JSON.parse(readFileSync(process.env.RAW_IN, 'utf8'));
+/** ソウル市 Open API のサービスを全件取る（1,000 件ずつ）。localFile を指定するとその JSON（row 配列）を読む */
+async function fetchAll(SERVICE: string, localFile?: string): Promise<any[]> {
+  if (localFile) return JSON.parse(readFileSync(localFile, 'utf8'));
   if (!key) throw new Error('NO_KEY: SEOUL_API_KEY がありません');
   const rows: any[] = [];
   let total = Infinity;
@@ -141,7 +142,29 @@ function readStationNames(): (name: string, line: string) => StationName | undef
 }
 const normStation = (s: string) => s.replace(/\(.*?\)/g, '').trim().replace(/역$/, '');
 
-const raw = await fetchAll();
+const raw = await fetchAll('mgisToiletPoi', process.env.RAW_IN);
+
+/**
+ * 駅の座標は「서울시 역사마스터 정보」（OA-21232, subwayStationMaster）から取る。
+ * 交通公社の駅のトイレの CSV の緯度・経度は、隣の駅の座標になっている行が多い（2026-12 に確認: 照合できた 209 駅中 81 駅が 400m 以上ずれ）。
+ * 路線と駅名（括弧書きと 역 を外す・改称は新しい名前）で引き、見つからない駅のトイレは出さない（推測で座標を付けない）。
+ */
+const master = await fetchAll('subwayStationMaster', process.env.STATION_MASTER_IN);
+if (master.length < 500) throw new Error(`駅マスタの件数が少なすぎます: ${master.length}`);
+function stationCoord(name: string, line: string): { la: number; lo: number } | undefined {
+  const old = normStation(name);
+  const ko = RENAMED[`${line}|${old}`] ?? old;
+  const pick = (m: any) => ({ la: Number(m.LAT), lo: Number(m.LOT) });
+  // 改称した駅は、駅マスタが旧名のままのこともある（2026-12: 7호선 뚝섬유원지）。同じ路線の同じ駅なので旧名でも引く
+  let same = master.filter((m) => normStation(String(m.BLDN_NM)) === ko);
+  if (!same.length && ko !== old) same = master.filter((m) => normStation(String(m.BLDN_NM)) === old);
+  const onLine = same.find((m) => m.ROUTE === line);
+  if (onLine) return pick(onLine);
+  // 路線名が違う（例 4호선 と 진접선）時は、同じ駅名が 1 か所（座標が 300m 以内にまとまる）だけなら使う
+  if (!same.length) return undefined;
+  const c = pick(same[0]);
+  return same.every((m) => distanceM(c, pick(m)) <= 300) ? c : undefined;
+}
 const stat: Record<string, number> = { apiRows: raw.length };
 if (raw.length < MIN_ROWS) throw new Error(`件数が少なすぎます: ${raw.length}`);
 
@@ -183,15 +206,18 @@ Object.assign(stat, { noCoord, outside, dup, pubKept: pub.length });
 const metro = readMetro();
 const jaName = readStationNames();
 let stJa = 0;
+const stNoCoordNames = new Set<string>();
 let stKj = 0;
 const stNoJa = new Set<string>();
 const st: Toilet[] = [];
 let stNoCoord = 0;
 for (const r of metro.rows) {
-  const la = Number(r['위도']);
-  const lo = Number(r['경도']);
+  const pos = stationCoord(r['역명'], r['운영노선명']);
+  const la = pos?.la ?? NaN;
+  const lo = pos?.lo ?? NaN;
   if (!Number.isFinite(la) || !Number.isFinite(lo) || !inSeoul(la, lo)) {
     stNoCoord++;
+    stNoCoordNames.add(`${r['운영노선명']} ${r['역명']}`);
     continue;
   }
   const gateRaw = r['게이트 내외 구분'];
@@ -204,7 +230,8 @@ for (const r of metro.rows) {
   const accN = ['남성용-장애인용대변기수', '여성용-장애인용대변기수'].reduce((a, h) => a + (Number(r[h]) || 0), 0);
   const gu = (/서울특별시\s+(\S+구)/.exec(r['소재지지번주소'] || r['소재지도로명주소']) ?? [])[1] ?? '';
   const t: Toilet = {
-    n: `${r['역명']}역`,
+    // 改称された駅は韓国語も新しい駅名にする（現地の看板・NAVER Map と同じ名前）
+    n: `${RENAMED[`${r['운영노선명']}|${normStation(r['역명'])}`] ?? r['역명']}역`,
     la: +la.toFixed(6),
     lo: +lo.toFixed(6),
     g: gu,
@@ -224,6 +251,7 @@ for (const r of metro.rows) {
   st.push(t);
 }
 Object.assign(stat, { metroRows: metro.rows.length, metroBlankLines: metro.blank, metroNoCoord: stNoCoord, metroKept: st.length, stationJa: stJa, stationKanji: stKj, stationNoJa: stNoJa.size });
+if (stNoCoordNames.size) console.log('駅マスタに座標が無い駅（出さない）:', [...stNoCoordNames].join(', '));
 if (stNoJa.size) console.log('日本語の駅名が見つからない駅（韓国語のまま）:', [...stNoJa].join(', '));
 
 // --- 3. 公衆トイレのうち「지하철」で、交通公社の駅トイレから 100m 以内のものは同じトイレとみなして外す

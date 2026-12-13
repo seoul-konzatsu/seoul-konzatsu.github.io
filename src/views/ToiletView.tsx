@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { AREAS, AREA_BY_CODE } from '../../shared/areas.ts';
+import { AREAS } from '../../shared/areas.ts';
 import { REGION_BY_ID, regionOf, type RegionId } from '../../shared/regions.ts';
 import { sortPopular } from '../../shared/popular.ts';
 import { distanceM, isOpenAt, type Hours, type Toilet, type ToiletData } from '../../shared/toilets.ts';
@@ -59,11 +59,60 @@ const naverWalkUrl = (x: Toilet) =>
   `https://map.naver.com/p/directions/-/${x.lo},${x.la},${encodeURIComponent(x.n)},,/-/walk`;
 
 type Origin = { la: number; lo: number; label: string };
-type Mode = { kind: 'idle' } | { kind: 'locating' } | { kind: 'here'; o: Origin } | { kind: 'area'; code: string; failed?: boolean };
+type Mode = { kind: 'idle' } | { kind: 'locating' } | { kind: 'here'; o: Origin } | { kind: 'station'; key: string; failed?: boolean };
+
+/** 駅（交通公社の駅のトイレのデータから。座標はその駅のトイレの座標の平均） */
+type Station = { key: string; label: string; la: number; lo: number };
+
+/** 定番の場所の中心から、この距離までの駅を「その場所の駅」とする */
+const STATION_NEAR_M = 800;
+/** 1 つの定番の場所から出す駅の数（近い順） */
+const STATIONS_PER_PLACE = 3;
+/** 1 つのエリアに出す駅の数 */
+const STATION_CHIPS = 10;
+
+/** 駅のチップに出す短い名前: 漢字があれば「明洞駅」、無ければ「シチョン駅」 */
+function stationShort(st: NonNullable<Toilet['st']>, n: string): string {
+  if (!st.ja) return n;
+  if (st.kj) return `${st.kj}駅`;
+  const kana = st.ja.replace(/\s*[(（].*$/, '');
+  return /駅$/.test(kana) ? kana : `${kana}駅`;
+}
+
+/** データの駅を、駅名（韓国語）ごとに 1 つにまとめる。座標の無い駅はデータに入っていない */
+function stationsOf(items: Toilet[]): Station[] {
+  const m = new Map<string, { label: string; la: number; lo: number; c: number }>();
+  for (const x of items) {
+    if (!x.st) continue;
+    const s = m.get(x.n) ?? { label: stationShort(x.st, x.n), la: 0, lo: 0, c: 0 };
+    s.la += x.la;
+    s.lo += x.lo;
+    s.c++;
+    m.set(x.n, s);
+  }
+  return [...m].map(([key, s]) => ({ key, label: s.label, la: s.la / s.c, lo: s.lo / s.c }));
+}
+
+/** エリアの駅: 定番順に、その場所の中心から近い駅（800m 以内・3 つまで）を集める（10 駅まで） */
+function regionStations(region: RegionId, stations: Station[], centers: Centers): Station[] {
+  const out: Station[] = [];
+  for (const code of sortPopular(region, AREAS.filter((a) => regionOf(a.code) === region).map((a) => a.code))) {
+    const c = centers[code];
+    if (!c) continue;
+    const near = stations
+      .map((s) => ({ s, d: distanceM(c, s) }))
+      .filter((x) => x.d <= STATION_NEAR_M)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, STATIONS_PER_PLACE);
+    for (const { s } of near) if (!out.includes(s) && out.length < STATION_CHIPS) out.push(s);
+    if (out.length >= STATION_CHIPS) break;
+  }
+  return out;
+}
 
 /**
  * 近くのトイレ。現在地は端末の中だけで距離の計算に使い、送信も保存もしない（画面を離れたら消える）。
- * 位置情報が使えない時はエリア → 定番の場所からの距離で並べる。
+ * 位置情報が使えない時はエリア → そのエリアの駅を選び、駅からの距離で並べる。
  */
 export function ToiletView() {
   const [data, setData] = useState<ToiletData | null>(null);
@@ -79,17 +128,22 @@ export function ToiletView() {
     loadCenters().then(setCenters, () => {});
   }, []);
 
-  const anchors = useMemo(() => sortPopular(region, AREAS.filter((a) => regionOf(a.code) === region).map((a) => a.code)).slice(0, 6), [region]);
+  const stations = useMemo(() => (data ? stationsOf(data.items) : []), [data]);
+  const chipsFor = (r: RegionId) => (centers ? regionStations(r, stations, centers) : []);
+  const chips = useMemo(() => chipsFor(region), [region, stations, centers]);
+  const byKey = useMemo(() => new Map(stations.map((s) => [s.key, s])), [stations]);
+  /** 位置情報が使えない時: いまのエリアの最初の駅（データがまだなら、届いた時に選ぶ） */
+  const fallback = (): Mode => ({ kind: 'station', key: chips[0]?.key ?? '', failed: true });
 
   function locate() {
     if (!('geolocation' in navigator)) {
-      setMode({ kind: 'area', code: anchors[0], failed: true });
+      setMode(fallback());
       return;
     }
     setMode({ kind: 'locating' });
     navigator.geolocation.getCurrentPosition(
       (p) => setMode({ kind: 'here', o: { la: p.coords.latitude, lo: p.coords.longitude, label: t('toilet.fromHere') } }),
-      () => setMode({ kind: 'area', code: anchors[0], failed: true }),
+      () => setMode(fallback()),
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
     );
   }
@@ -97,12 +151,17 @@ export function ToiletView() {
   function pickRegion(r: RegionId) {
     setRegion(r);
     setRegionGlobal(r);
-    const first = sortPopular(r, AREAS.filter((a) => regionOf(a.code) === r).map((a) => a.code))[0];
-    setMode((m) => ({ kind: 'area', code: first, failed: m.kind === 'area' ? m.failed : false }));
+    const first = chipsFor(r)[0]?.key ?? '';
+    setMode((m) => ({ kind: 'station', key: first, failed: m.kind === 'station' ? m.failed : false }));
   }
 
-  const origin: Origin | null =
-    mode.kind === 'here' ? mode.o : mode.kind === 'area' && centers?.[mode.code] ? { ...centers[mode.code], label: t('toilet.fromPlace', { name: AREA_BY_CODE[mode.code].short }) } : null;
+  // 駅がまだ決まっていない（データ待ち）なら、届いた時にエリアの最初の駅にする
+  useEffect(() => {
+    if (mode.kind === 'station' && !mode.key && chips[0]) setMode({ ...mode, key: chips[0].key });
+  }, [mode, chips]);
+
+  const st = mode.kind === 'station' ? byKey.get(mode.key) : undefined;
+  const origin: Origin | null = mode.kind === 'here' ? mode.o : st ? { la: st.la, lo: st.lo, label: t('toilet.fromPlace', { name: st.label }) } : null;
 
   const now = kstNow();
   const list = useMemo(() => {
@@ -132,7 +191,7 @@ export function ToiletView() {
           </div>
         )}
 
-        {mode.kind === 'area' && mode.failed && (
+        {mode.kind === 'station' && mode.failed && (
           <p class="toilet-msg" role="status">
             {t('toilet.locateFailed')}
           </p>
@@ -145,15 +204,15 @@ export function ToiletView() {
             </h2>
             <RegionTabs value={region} onChange={pickRegion} />
             <div class="chips" role="group" aria-label={t('toilet.anchorAria', { region: REGION_BY_ID[region].ja })}>
-              {anchors.map((c) => (
+              {chips.map((c) => (
                 <button
-                  key={c}
+                  key={c.key}
                   type="button"
-                  class={mode.kind === 'area' && mode.code === c ? 'on' : ''}
-                  aria-pressed={mode.kind === 'area' && mode.code === c}
-                  onClick={() => setMode((m) => ({ kind: 'area', code: c, failed: m.kind === 'area' ? m.failed : false }))}
+                  class={mode.kind === 'station' && mode.key === c.key ? 'on' : ''}
+                  aria-pressed={mode.kind === 'station' && mode.key === c.key}
+                  onClick={() => setMode((m) => ({ kind: 'station', key: c.key, failed: m.kind === 'station' ? m.failed : false }))}
                 >
-                  {AREA_BY_CODE[c].short}
+                  {c.label}
                 </button>
               ))}
             </div>
@@ -265,7 +324,8 @@ function ToiletRow({ x, d }: { x: Toilet; d: number }) {
             </span>
           )}
         </span>
-        <span class="trow-dist num">{fmtDist(d)}</span>
+        <span class="trow-dist num">{/* 選んだ駅そのもののトイレは「0m」でなく「この駅」 */}
+        {x.st && d < 1 ? t('toilet.thisStation') : fmtDist(d)}</span>
       </div>
       <p class="trow-sub">
         {/* 24時間はバッジで示すので、ここでは重ねて書かない */}
