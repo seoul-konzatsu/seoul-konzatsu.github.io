@@ -182,10 +182,10 @@
   "toilet.locate": "現在地から近い順に表示",
   "toilet.locating": "現在地を確認しています…",
   "toilet.privacy": "現在地はこの端末の中で距離を計算するためだけに使い、送信も保存もしません。",
-  "toilet.locateFailed": "現在地を使えませんでした。エリアと場所を選ぶと、その近くの順に表示します。",
-  "toilet.byArea": "エリアから選ぶ",
+  "toilet.locateFailed": "現在地を使えませんでした。エリアと駅を選ぶと、その駅から近い順に表示します。",
+  "toilet.byArea": "エリアと駅から選ぶ",
   "toilet.byAreaShort": "エリアから選ぶ",
-  "toilet.anchorAria": "{region}エリアの場所",
+  "toilet.anchorAria": "{region}エリアの駅",
   "toilet.hereNote": "現在地から近い順",
   "toilet.fromHere": "現在地から近い順",
   "toilet.fromPlace": "{name}から近い順",
@@ -228,5 +228,9 @@
   "toilet.kind.culture": "文化施設",
   "toilet.kind.housing": "住宅施設",
   "toilet.kind.private": "民間開放トイレ",
-  "lic.toiletStationNames": "駅名の日本語表記：ソウル交通公社「역명다국어표기」（公共データポータル 15044232、公共ヌリ第1類型・出典表示）"
+  "lic.toiletStationNames": "駅名の日本語表記：ソウル交通公社「역명다국어표기」（公共データポータル 15044232、公共ヌリ第1類型・出典表示）",
+  "app.viewFailed": "画面を読み込めませんでした。通信の良い所で読み直してください。",
+  "app.reload": "読み直す",
+  "lic.toiletStationCoords": "駅の位置：ソウル特別市「서울시 역사마스터 정보」（ソウル・オープンデータ広場 OA-21232、利用制限なし）",
+  "toilet.thisStation": "この駅"
 }

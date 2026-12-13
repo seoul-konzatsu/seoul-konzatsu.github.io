@@ -134,7 +134,8 @@ export default defineConfig(({ mode }) => {
       preact(),
       VitePWA({
         registerType: 'autoUpdate',
-        injectRegister: 'auto',
+        // 登録は src/lib/sw.ts で行う（失敗しても画面に影響しないよう、エラーを拾う）
+        injectRegister: false,
         includeAssets: ['icons/*.png', 'icons/*.svg'],
         manifest: {
           name: 'ソウル混雑予報',

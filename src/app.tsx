@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { lazy, Suspense } from 'preact/compat';
+import { Suspense } from 'preact/compat';
+import { lazyView } from './lib/reload.ts';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import type { AreaNow, Snapshot } from '../shared/types.ts';
 import { DataError, loadSnapshot, SITE_DELAY_MS } from './lib/data.ts';
 import { fmtHM } from './lib/format.ts';
@@ -14,10 +16,10 @@ import { Header } from './components/Header.tsx';
 import { TabBar } from './components/TabBar.tsx';
 import { t } from './i18n/index.ts';
 
-const MapView = lazy(() => import('./views/MapView.tsx').then((m) => ({ default: m.MapView })));
+const MapView = lazyView(() => import('./views/MapView.tsx').then((m) => m.MapView));
 // 住所変換のデータ（約 33 KB）は貼り付け画面を開いたときだけ読む（同じサイトのファイル。Service Worker が先に保存する）
-const ToiletView = lazy(() => import('./views/ToiletView.tsx').then((m) => ({ default: m.ToiletView })));
-const NaverPasteView = lazy(() => import('./views/NaverPasteView.tsx').then((m) => ({ default: m.NaverPasteView })));
+const ToiletView = lazyView(() => import('./views/ToiletView.tsx').then((m) => m.ToiletView));
+const NaverPasteView = lazyView(() => import('./views/NaverPasteView.tsx').then((m) => m.NaverPasteView));
 
 const REFRESH_MS = 5 * 60 * 1000;
 
@@ -94,24 +96,24 @@ export function App() {
   else if (route.name === 'licenses') body = <LicensesView />;
   else if (route.name === 'toilet')
     body = (
-      <Suspense fallback={<div class="status"><div class="spinner" /></div>}>
+      <ErrorBoundary><Suspense fallback={<div class="status"><div class="spinner" /></div>}>
         <ToiletView />
-      </Suspense>
+      </Suspense></ErrorBoundary>
     );
   else if (route.name === 'naverPaste')
     body = (
-      <Suspense fallback={<div class="status"><div class="spinner" /></div>}>
+      <ErrorBoundary><Suspense fallback={<div class="status"><div class="spinner" /></div>}>
         <NaverPasteView />
-      </Suspense>
+      </Suspense></ErrorBoundary>
     );
   else if (!data) body = <Status loading={loading} onRetry={reload} />;
   else if (route.name === 'area') body = <DetailView code={route.code} data={data} now={now} />;
   else if (route.name === 'share') body = <ShareView code={route.code} data={data} now={now} />;
   else if (route.name === 'map')
     body = (
-      <Suspense fallback={<div class="status"><div class="spinner" /></div>}>
+      <ErrorBoundary><Suspense fallback={<div class="status"><div class="spinner" /></div>}>
         <MapView data={data} now={now} />
-      </Suspense>
+      </Suspense></ErrorBoundary>
     );
   else body = <HomeView data={data} now={now} />;
 

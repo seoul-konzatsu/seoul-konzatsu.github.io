@@ -121,6 +121,9 @@ jobs:
           if [ -f dist/data/toilets.json ]; then node scripts/validate-toilets.ts dist/data/toilets.json; fi
       - name: Validate data
         run: node scripts/validate-snapshot.ts dist/data/latest.json
+      - name: Keep the previous version's files for 24 hours
+        # 古い index.html・sw.js が CDN に最大 10 分残るので、直前の版の JS などを 24 時間残す（消えると地図が真っ白になる）
+        run: node scripts/keep-old-assets.ts dist "${{ vars.SITE_URL }}"
       - name: Make sure no source maps are published
         run: |
           if find dist -name '*.map' | grep -q . || grep -rlq 'sourceMappingURL' dist; then
