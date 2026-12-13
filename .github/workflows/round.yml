@@ -82,7 +82,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      # トイレのデータ（toilets.yml の artifact）を読むため
+      # トイレ・予定のデータ（toilets.yml・events.yml の artifact）を読むため
       actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -119,6 +119,27 @@ jobs:
             echo "::warning::トイレのデータがありません"
           fi
           if [ -f dist/data/toilets.json ]; then node scripts/validate-toilets.ts dist/data/toilets.json; fi
+      - name: Area schedule data (made every 3 hours by events.yml)
+        # トイレと同じ: いちばん新しい成功した実行の artifact → 無ければ公開中のもの。
+        # 検査に通らなければ外す（詳細画面の「このエリアの予定」が「読み込めません」になるだけで、混雑の配信は止めない）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PREV_URL: ${{ vars.SITE_URL }}data/events.json
+        run: |
+          id=$(gh run list -R "$REPO" --workflow events.yml --status success -L 1 --json databaseId --jq '.[0].databaseId // empty' || true)
+          if [ -n "$id" ] && gh run download "$id" -R "$REPO" -n events -D dist/data; then
+            echo "events.json: run $id"
+          elif curl -fsS --max-time 30 "$PREV_URL" -o dist/data/events.json; then
+            echo "events.json: 公開中のものを引き継ぎ"
+          else
+            rm -f dist/data/events.json
+            echo "::warning::予定のデータがありません"
+          fi
+          if [ -f dist/data/events.json ] && ! node scripts/validate-events.ts dist/data/events.json; then
+            rm -f dist/data/events.json
+            echo "::warning::予定のデータが検査に通らなかったので外しました"
+          fi
       - name: Validate data
         run: node scripts/validate-snapshot.ts dist/data/latest.json
       - name: Keep the previous version's files for 24 hours

@@ -1549,3 +1549,131 @@ input {
 .toilet-note {
   margin-top: 16px;
 }
+
+/* ---- 詳細: 見出しの横の NAVER Map ---- */
+.d-naver {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  margin-top: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  background: var(--surface);
+  color: var(--brand);
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  text-decoration: none;
+}
+.d-naver svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---- 詳細: このエリアの予定 ---- */
+.sched-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sched-block h3 {
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+.sched-none {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--sub);
+}
+.ctl-list,
+.ev-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.ctl-list li,
+.ev-list li + li {
+  border-top: 1px solid var(--line);
+}
+.ctl-list li:first-child {
+  border-top: 0;
+}
+.ctl-list li {
+  padding: 10px 12px;
+}
+.ctl-time {
+  font-weight: 700;
+}
+.ctl-ko,
+.ctl-en {
+  white-space: pre-line;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ctl-en {
+  font-size: var(--fs-meta);
+  color: var(--sub);
+}
+.ev-list a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 12px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.ev-list a > svg {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  width: 16px;
+  height: 16px;
+  color: var(--sub);
+}
+.ev-name {
+  font-weight: 700;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ev-mt {
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.ev-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+/* ---- ホーム: 今日の交通規制・集会 ---- */
+.home-ctl h2 {
+  font-size: var(--fs-meta);
+  font-weight: 700;
+}
+.home-ctl ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.home-ctl a {
+  display: inline-block;
+  min-height: 24px;
+  color: var(--brand);
+  font-weight: 700;
+}

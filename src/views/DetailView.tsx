@@ -12,6 +12,10 @@ import { ForecastChart } from '../components/ForecastChart.tsx';
 import { Footer } from '../components/Footer.tsx';
 import { IconExternal, IconHeart, IconShare } from '../components/Icons.tsx';
 import { t } from '../i18n/index.ts';
+import { Schedule } from '../components/Schedule.tsx';
+
+/** 韓国語の地名（「명동 관광특구」→「명동」。観光特区などの種別は外す） */
+const koPlace = (ko: string) => ko.replace(/\s*관광특구$/, '');
 
 export function NotFound({ msg }: { msg: string }) {
   return (
@@ -60,8 +64,15 @@ export function DetailView({ code, data, now }: { code: string; data: AppData; n
             <h1>
               {meta.short}
               {meta.yomi && <small>{meta.yomi}</small>}
+              <small lang="ko">{koPlace(meta.ko)}</small>
             </h1>
             {r && <p class="meta">{t('region.area', { ja: r.ja, zone: r.zone })}</p>}
+            {/* NAVER Map で場所を開く（検索語は公式の韓国語名） */}
+            <a class="d-naver" href={naverSearchUrl(meta.ko)} target="_blank" rel="noopener noreferrer">
+              <IconExternal />
+              {t('detail.naver')}
+              <span class="sr">（{t('detail.external')}）</span>
+            </a>
           </div>
           <button
             class={saved ? 'icon-btn heart on' : 'icon-btn heart'}
@@ -108,12 +119,7 @@ export function DetailView({ code, data, now }: { code: string; data: AppData; n
           </section>
         )}
 
-        {/* NAVER Map で場所を開く（検索語は公式の韓国語名） */}
-        <a class="btn btn-ghost btn-s" href={naverSearchUrl(meta.ko)} target="_blank" rel="noopener noreferrer">
-          <IconExternal />
-          {t('detail.naver')}
-          <span class="sr">（{t('detail.external')}）</span>
-        </a>
+        <Schedule code={code} now={now} />
 
         <Footer>
           <p>

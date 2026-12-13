@@ -78,6 +78,17 @@ function localData(apiKey: string): Plugin {
         }
         res.end(readFileSync(f));
       });
+      // 予定のデータ: ローカルでは node scripts/collect-events.ts .cache/events/events.json で作ったものを返す
+      server.middlewares.use('/data/events.json', (_req, res) => {
+        res.setHeader('content-type', 'application/json; charset=utf-8');
+        const f = '.cache/events/events.json';
+        if (!existsSync(f)) {
+          res.statusCode = 404;
+          res.end(JSON.stringify({ error: 'collect-events を実行してください' }));
+          return;
+        }
+        res.end(readFileSync(f));
+      });
       server.middlewares.use('/data/latest.json', async (_req, res) => {
         res.setHeader('content-type', 'application/json; charset=utf-8');
         res.setHeader('cache-control', 'no-store');
@@ -167,6 +178,12 @@ export default defineConfig(({ mode }) => {
               urlPattern: ({ url }) => url.pathname.endsWith('/data/toilets.json'),
               handler: 'StaleWhileRevalidate',
               options: { cacheName: 'toilets', expiration: { maxEntries: 1 } },
+            },
+            {
+              // 予定のデータ（3 時間ごと）: 新しいものを優先。通信が悪い時だけ前に読んだもの（古ければ画面側で出さない）
+              urlPattern: ({ url }) => url.pathname.endsWith('/data/events.json'),
+              handler: 'NetworkFirst',
+              options: { cacheName: 'events', networkTimeoutSeconds: 6, expiration: { maxEntries: 1 } },
             },
             {
               urlPattern: ({ request }) => request.destination === 'font',

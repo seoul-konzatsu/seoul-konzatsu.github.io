@@ -14,6 +14,7 @@ import { Footer } from '../components/Footer.tsx';
 import { IconSearch, IconClose, IconPeople, IconTranslate, IconToilet } from '../components/Icons.tsx';
 import { searchAreas } from '../lib/search.ts';
 import { t } from '../i18n/index.ts';
+import { controlAreasToday, useEvents } from '../lib/events.ts';
 
 /** 空いている順: いまの段階が低い順 → 推定人数が少ない順。データなしは最後 */
 export function sortCalm(codes: string[], data: AppData, now: number): string[] {
@@ -76,6 +77,8 @@ export function HomeView({ data, now }: { data: AppData; now: number }) {
   const inRegion = AREAS.filter((a) => regionOf(a.code) === region).map((a) => a.code);
   const codes = sort === 'popular' ? sortPopular(region, inRegion) : sortCalm(inRegion, data, now);
   const picks = easyPicks(data, now);
+  const ev = useEvents();
+  const ctlAreas = ev && ev !== 'error' ? controlAreasToday(ev, now) : [];
   const calm = calmCount(data, now);
   const obs = data.observedAt ? t('time.atPointNow', { hm: fmtHM(data.observedAt) }) : t('state.stale');
   const toList = () => document.getElementById('home-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -138,6 +141,19 @@ export function HomeView({ data, now }: { data: AppData; now: number }) {
           </a>
         </nav>
 
+        {/* 今日、交通規制・集会がある場所（ソウル市の突発情報）。中身は詳細画面の「このエリアの予定」に */}
+        {ctlAreas.length > 0 && (
+          <section class="notice home-ctl" aria-labelledby="home-ctl-title">
+            <h2 id="home-ctl-title">{t('home.controls')}</h2>
+            <ul>
+              {ctlAreas.map((c) => (
+                <li key={c}>
+                  <a href={`#/a/${c}`}>{AREA_BY_CODE[c].short}</a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {calm !== null && (
           <p class="calm-sum">{t('home.calmSum', { total: AREAS.length, n: calm })}</p>
         )}

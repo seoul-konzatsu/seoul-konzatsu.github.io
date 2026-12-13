@@ -48,3 +48,11 @@ metro-toilets.csv の「위도」「경도」は使わない。2026-12-13 に、
 
 OpenCC（https://github.com/BYVoid/OpenCC ）の data/dictionary/JPShinjitaiCharacters.txt（Apache License 2.0、全文は LICENSE-OpenCC-Apache-2.0.txt）。
 駅名の漢字の旧字体（廳・國・驛 など）を新字体（庁・国・駅）に直すのに使う（表を逆向きに引く）。変更なし。
+
+## このエリアの予定（data/events.json。リポジトリには置かず、events.yml が 3 時間ごとに作る）
+
+- 交通規制・集会: ソウル市「서울시 실시간 돌발 정보」（OA-13315、サービス名 AccInfo、XML）。돌발유형 A10「집회및행사」だけ。座標は GRS80 TM（EPSG:5181）→ 経緯度に変換（citydata の ACDNT_X/Y と 0.00 m で一致を確認）。
+  - 利用条件: データセットのページが 503 で未確認（2026-12-13）。
+- イベント: ソウル市「서울시 문화행사 정보」（OA-15486）。公共ヌリ第1類型（出典表示）。今日以降に終わるものだけ。
+- 場所の領域: 「서울시 실시간 도시데이터」（OA-21285）の「서울시 주요 121장소 영역」shapefile（public/data/areas.geojson、約 2 m で間引き）。利用条件は「出典表示」。
+- 行事名の日本語: DeepL API（GitHub Secret DEEPL_API_KEY がある時だけ）。同じ行事名は公開中の events.json の訳を使い回す。

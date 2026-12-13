@@ -45,6 +45,17 @@ export function LicensesView() {
         </section>
 
         <section class="sec">
+          <h2 class="sec-title">{t('lic.sched')}</h2>
+          <p>{t('lic.schedBody')}</p>
+          <ul class="lic-list">
+            <li>{t('lic.schedControls')}</li>
+            <li>{t('lic.schedEvents')}</li>
+            <li>{t('lic.schedAreas')}</li>
+          </ul>
+          <p class="meta">{t('lic.schedMt')}</p>
+        </section>
+
+        <section class="sec">
           <h2 class="sec-title">{t('lic.addr')}</h2>
           <p>{t('lic.addrBody')}</p>
           <ul class="lic-list">
