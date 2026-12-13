@@ -74,31 +74,69 @@ function readMetro(): { rows: Record<string, string>[]; blank: number } {
  * 同じ名前で路線によって表記が違う駅（약수: 3号線 ヤクス / 6号線 ヤッス）は路線で選ぶ。
  * 見つからない駅は付けない（推測で訳さない）。
  */
-function readStationNames(): (name: string, line: string) => string | undefined {
+/**
+ * 日本でふだん使う漢字（JIS 第1水準 2,965 字）。Shift_JIS の 0x889F〜0x9872 をデコードして作る。
+ * 駅名の漢字にこれ以外（旧字体の 廳・驛・國 など、ハングル混じり）があれば漢字は出さずカタカナだけにする。
+ */
+const JIS_LEVEL1 = (() => {
+  const dec = new TextDecoder('shift_jis');
+  const set = new Set<string>();
+  for (let a = 0x88; a <= 0x98; a++)
+    for (let b = 0x40; b <= 0xfc; b++) {
+      const code = a * 256 + b;
+      if (b === 0x7f || code < 0x889f || code > 0x9872) continue;
+      const c = dec.decode(new Uint8Array([a, b]));
+      if (c.length === 1 && c !== '\uFFFD') set.add(c);
+    }
+  return set;
+})();
+
+/** 駅名の「한자」から括弧書きを外し、日本で読める漢字だけなら返す（互換漢字は NFC で通常の字に直す） */
+function usableKanji(raw: string): string | undefined {
+  const k = raw.replace(/[(（].*$/, '').trim().normalize('NFC');
+  if (!k) return undefined;
+  return [...k].every((c) => /[0-9]/.test(c) || JIS_LEVEL1.has(c)) ? k : undefined;
+}
+
+/**
+ * 交通公社の駅のトイレのデータに残っている旧駅名 → 現在の駅名（「역명다국어표기」に載っている名前）。
+ * 당고개 → 불암산（2024-10 改称）、뚝섬유원지 → 자양(뚝섬한강공원)（2024-02 改称）。路線も一致したときだけ置き換える。
+ */
+const RENAMED: Record<string, string> = { '4호선|당고개': '불암산', '7호선|뚝섬유원지': '자양' };
+
+type StationName = { ja: string; kj?: string };
+
+function readStationNames(): (name: string, line: string) => StationName | undefined {
   const text = readFileSync(new URL('../data/metro-station-names.csv', import.meta.url), 'utf8').replace(/^\uFEFF/, '');
   const lines = text.split(/\r?\n/).filter((l) => l.length);
   const head = lines[0].split(',').map((h) => h.trim());
   const iLine = head.indexOf('호선');
   const iKo = head.indexOf('한글');
   const iJa = head.indexOf('일본어');
-  if (iLine < 0 || iKo < 0 || iJa < 0) throw new Error('metro-station-names.csv の列が想定と違います');
-  const byLine = new Map<string, string>();
-  const byName = new Map<string, Set<string>>();
+  const iKj = head.indexOf('한자');
+  if (iLine < 0 || iKo < 0 || iJa < 0 || iKj < 0) throw new Error('metro-station-names.csv の列が想定と違います');
+  const byLine = new Map<string, StationName>();
+  const byName = new Map<string, StationName[]>();
   for (const l of lines.slice(1)) {
     const c = l.split(',').map((x) => x.trim());
     const ko = normStation(c[iKo] ?? '');
     const ja = c[iJa] ?? '';
     if (!ko || !ja) continue;
-    byLine.set(`${c[iLine]}|${ko}`, ja);
-    if (!byName.has(ko)) byName.set(ko, new Set());
-    byName.get(ko)!.add(ja);
+    const kj = usableKanji(c[iKj] ?? '');
+    const v: StationName = { ja, ...(kj && { kj }) };
+    byLine.set(`${c[iLine]}|${ko}`, v);
+    if (!byName.has(ko)) byName.set(ko, []);
+    byName.get(ko)!.push(v);
   }
   return (name, line) => {
-    const ko = normStation(name);
+    const old = normStation(name);
+    const ko = RENAMED[`${line}|${old}`] ?? old;
     const hit = byLine.get(`${line}|${ko}`);
     if (hit) return hit;
-    const s = byName.get(ko);
-    return s && s.size === 1 ? [...s][0] : undefined;
+    // 路線が違う表記でも、同じ駅名の表記が 1 通りしかなければ使う
+    const s = byName.get(ko) ?? [];
+    const uniq = new Set(s.map((v) => JSON.stringify(v)));
+    return uniq.size === 1 ? s[0] : undefined;
   };
 }
 const normStation = (s: string) => s.replace(/\(.*?\)/g, '').trim().replace(/역$/, '');
@@ -145,6 +183,7 @@ Object.assign(stat, { noCoord, outside, dup, pubKept: pub.length });
 const metro = readMetro();
 const jaName = readStationNames();
 let stJa = 0;
+let stKj = 0;
 const stNoJa = new Set<string>();
 const st: Toilet[] = [];
 let stNoCoord = 0;
@@ -173,14 +212,18 @@ for (const r of metro.rows) {
     st: { line: r['운영노선명'], ...(gate && { gate }), ...(floor && { floor }), ...(exit && { exit }) },
   };
   if (accN > 0) t.acc = true;
-  const ja = jaName(r['역명'], r['운영노선명']);
-  if (ja) {
-    t.st!.ja = ja;
+  const nm = jaName(r['역명'], r['운영노선명']);
+  if (nm) {
+    t.st!.ja = nm.ja;
+    if (nm.kj) {
+      t.st!.kj = nm.kj;
+      stKj++;
+    }
     stJa++;
   } else stNoJa.add(r['역명']);
   st.push(t);
 }
-Object.assign(stat, { metroRows: metro.rows.length, metroBlankLines: metro.blank, metroNoCoord: stNoCoord, metroKept: st.length, stationJa: stJa, stationNoJa: stNoJa.size });
+Object.assign(stat, { metroRows: metro.rows.length, metroBlankLines: metro.blank, metroNoCoord: stNoCoord, metroKept: st.length, stationJa: stJa, stationKanji: stKj, stationNoJa: stNoJa.size });
 if (stNoJa.size) console.log('日本語の駅名が見つからない駅（韓国語のまま）:', [...stNoJa].join(', '));
 
 // --- 3. 公衆トイレのうち「지하철」で、交通公社の駅トイレから 100m 以内のものは同じトイレとみなして外す

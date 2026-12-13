@@ -223,13 +223,16 @@ export function ToiletView() {
 }
 
 /**
- * 公式の日本語の駅名に「駅」を付ける（公式表記そのものは変えない）。
+ * 公式の日本語の駅名に「駅」を付ける（公式表記そのものは変えない）。漢字表記があれば前に置く。
  * 「ソウル駅」のように既に付いていればそのまま、括弧書きがあればその前に付ける（ワンシムニ駅(ソンドン区庁)）。
  */
-function jaStation(ja: string): string {
+function jaStation(ja: string, kj?: string): string {
   if (/駅/.test(ja)) return ja;
   const i = ja.search(/[(（]/);
-  return i < 0 ? `${ja}駅` : `${ja.slice(0, i).trimEnd()}駅${ja.slice(i)}`;
+  const kana = i < 0 ? ja : ja.slice(0, i).trimEnd();
+  const sub = i < 0 ? '' : ja.slice(i);
+  // 漢字があれば「乙支路入口（ウルチロイック）駅」、無ければカタカナだけ
+  return kj ? `${kj}（${kana}）駅${sub}` : `${kana}駅${sub}`;
 }
 
 function ToiletRow({ x, d }: { x: Toilet; d: number }) {
@@ -254,7 +257,7 @@ function ToiletRow({ x, d }: { x: Toilet; d: number }) {
               {x.n}
             </span>
           ) : (
-            <span class="trow-ja">{x.st?.ja ? jaStation(x.st.ja) : kindLabel}</span>
+            <span class="trow-ja">{x.st?.ja ? jaStation(x.st.ja, x.st.kj) : kindLabel}</span>
           )}
           {(!x.st || x.st.ja) && (
             <span class="trow-ko" lang="ko">
