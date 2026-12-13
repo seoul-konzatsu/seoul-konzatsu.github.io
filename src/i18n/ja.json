@@ -227,5 +227,6 @@
   "toilet.kind.school": "教育施設",
   "toilet.kind.culture": "文化施設",
   "toilet.kind.housing": "住宅施設",
-  "toilet.kind.private": "民間開放トイレ"
+  "toilet.kind.private": "民間開放トイレ",
+  "lic.toiletStationNames": "駅名の日本語表記：ソウル交通公社「역명다국어표기」（公共データポータル 15044232、公共ヌリ第1類型・出典表示）"
 }

@@ -222,6 +222,16 @@ export function ToiletView() {
   );
 }
 
+/**
+ * 公式の日本語の駅名に「駅」を付ける（公式表記そのものは変えない）。
+ * 「ソウル駅」のように既に付いていればそのまま、括弧書きがあればその前に付ける（ワンシムニ駅(ソンドン区庁)）。
+ */
+function jaStation(ja: string): string {
+  if (/駅/.test(ja)) return ja;
+  const i = ja.search(/[(（]/);
+  return i < 0 ? `${ja}駅` : `${ja.slice(0, i).trimEnd()}駅${ja.slice(i)}`;
+}
+
 function ToiletRow({ x, d }: { x: Toilet; d: number }) {
   const badges: string[] = [];
   if (x.st?.gate === 'in') badges.push(t('toilet.gateIn'));
@@ -238,8 +248,15 @@ function ToiletRow({ x, d }: { x: Toilet; d: number }) {
       <div class="trow-top">
         <span class="trow-name">
           {/* 大きく日本語（場所の種類）、小さく韓国語の名前（現地の看板・NAVER Map と照らし合わせる用） */}
-          <span class="trow-ja">{x.st ? x.n : kindLabel}</span>
-          {!x.st && (
+          {x.st && !x.st.ja ? (
+            // 公式の日本語表記が無い駅は韓国語のまま（推測で訳さない）
+            <span class="trow-ja" lang="ko">
+              {x.n}
+            </span>
+          ) : (
+            <span class="trow-ja">{x.st?.ja ? jaStation(x.st.ja) : kindLabel}</span>
+          )}
+          {(!x.st || x.st.ja) && (
             <span class="trow-ko" lang="ko">
               {x.n}
             </span>

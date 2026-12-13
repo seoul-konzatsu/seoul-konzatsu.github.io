@@ -24,7 +24,14 @@ export interface Toilet {
   /** 民間の建物を開放しているトイレ（ソウル市データの「유형」が 민간개방） */
   pv?: true;
   /** 駅のトイレ（ソウル交通公社）: 路線・改札の内外・階・近い出口 */
-  st?: { line: string; gate?: 'in' | 'out'; floor?: string; exit?: string };
+  st?: {
+    line: string;
+    gate?: 'in' | 'out';
+    floor?: string;
+    exit?: string;
+    /** 公式の日本語の駅名（ソウル交通公社「역명다국어표기」。例 ウルチロイック）。無い駅は韓国語のまま */
+    ja?: string;
+  };
 }
 
 /** ソウル市データの「소재지 용도」→ 短いコード。画面で日本語のラベルにする。表に無い値（기타 など）は付けない */

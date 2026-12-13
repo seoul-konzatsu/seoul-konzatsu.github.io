@@ -2,6 +2,7 @@
 //
 // 1. ソウル市「서울시 공중화장실 위치정보」（OA-22586, Open API mgisToiletPoi）を全件取得
 // 2. ソウル交通公社「역사공중화장실정보」（OA-22501, data/metro-toilets.csv。元は EUC-KR の CSV を UTF-8 に変換）
+// 3. ソウル交通公社「역명다국어표기」（公共データポータル 15044232, data/metro-station-names.csv）の公式の日本語の駅名
 // 3. 検査: 座標なし・ソウル市の外の座標・重複を外す。駅のトイレは 2 の方を使う（改札の内外・出口が分かるため）
 // 4. data/toilets.json の形（shared/toilets.ts）で書き出し、検査の数字を表示する
 //
@@ -68,6 +69,40 @@ function readMetro(): { rows: Record<string, string>[]; blank: number } {
   return { rows, blank };
 }
 
+/**
+ * 公式の日本語の駅名。「한글」の括弧書き（例 왕십리(성동구청)）と末尾の 역 を外した名前で引く。
+ * 同じ名前で路線によって表記が違う駅（약수: 3号線 ヤクス / 6号線 ヤッス）は路線で選ぶ。
+ * 見つからない駅は付けない（推測で訳さない）。
+ */
+function readStationNames(): (name: string, line: string) => string | undefined {
+  const text = readFileSync(new URL('../data/metro-station-names.csv', import.meta.url), 'utf8').replace(/^\uFEFF/, '');
+  const lines = text.split(/\r?\n/).filter((l) => l.length);
+  const head = lines[0].split(',').map((h) => h.trim());
+  const iLine = head.indexOf('호선');
+  const iKo = head.indexOf('한글');
+  const iJa = head.indexOf('일본어');
+  if (iLine < 0 || iKo < 0 || iJa < 0) throw new Error('metro-station-names.csv の列が想定と違います');
+  const byLine = new Map<string, string>();
+  const byName = new Map<string, Set<string>>();
+  for (const l of lines.slice(1)) {
+    const c = l.split(',').map((x) => x.trim());
+    const ko = normStation(c[iKo] ?? '');
+    const ja = c[iJa] ?? '';
+    if (!ko || !ja) continue;
+    byLine.set(`${c[iLine]}|${ko}`, ja);
+    if (!byName.has(ko)) byName.set(ko, new Set());
+    byName.get(ko)!.add(ja);
+  }
+  return (name, line) => {
+    const ko = normStation(name);
+    const hit = byLine.get(`${line}|${ko}`);
+    if (hit) return hit;
+    const s = byName.get(ko);
+    return s && s.size === 1 ? [...s][0] : undefined;
+  };
+}
+const normStation = (s: string) => s.replace(/\(.*?\)/g, '').trim().replace(/역$/, '');
+
 const raw = await fetchAll();
 const stat: Record<string, number> = { apiRows: raw.length };
 if (raw.length < MIN_ROWS) throw new Error(`件数が少なすぎます: ${raw.length}`);
@@ -108,6 +143,9 @@ Object.assign(stat, { noCoord, outside, dup, pubKept: pub.length });
 
 // --- 2. 交通公社の駅のトイレ
 const metro = readMetro();
+const jaName = readStationNames();
+let stJa = 0;
+const stNoJa = new Set<string>();
 const st: Toilet[] = [];
 let stNoCoord = 0;
 for (const r of metro.rows) {
@@ -135,9 +173,15 @@ for (const r of metro.rows) {
     st: { line: r['운영노선명'], ...(gate && { gate }), ...(floor && { floor }), ...(exit && { exit }) },
   };
   if (accN > 0) t.acc = true;
+  const ja = jaName(r['역명'], r['운영노선명']);
+  if (ja) {
+    t.st!.ja = ja;
+    stJa++;
+  } else stNoJa.add(r['역명']);
   st.push(t);
 }
-Object.assign(stat, { metroRows: metro.rows.length, metroBlankLines: metro.blank, metroNoCoord: stNoCoord, metroKept: st.length });
+Object.assign(stat, { metroRows: metro.rows.length, metroBlankLines: metro.blank, metroNoCoord: stNoCoord, metroKept: st.length, stationJa: stJa, stationNoJa: stNoJa.size });
+if (stNoJa.size) console.log('日本語の駅名が見つからない駅（韓国語のまま）:', [...stNoJa].join(', '));
 
 // --- 3. 公衆トイレのうち「지하철」で、交通公社の駅トイレから 100m 以内のものは同じトイレとみなして外す
 let overlap = 0;

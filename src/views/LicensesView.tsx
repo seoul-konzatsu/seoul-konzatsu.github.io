@@ -39,6 +39,7 @@ export function LicensesView() {
           <ul class="lic-list">
             <li>{t('lic.toiletSeoul')}</li>
             <li>{t('lic.toiletMetro')}</li>
+            <li>{t('lic.toiletStationNames')}</li>
           </ul>
         </section>
 
