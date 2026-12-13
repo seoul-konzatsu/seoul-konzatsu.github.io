@@ -210,5 +210,22 @@
   "lic.toilet": "トイレ",
   "lic.toiletBody": "近くのトイレは、次の公開データを1日1回取得し、座標の誤り・重複を除いて使っています。現在地はこの端末の中だけで使い、送信しません。",
   "lic.toiletSeoul": "ソウル特別市「서울시 공중화장실 위치정보」（ソウル・オープンデータ広場 OA-22586、利用制限なし）",
-  "lic.toiletMetro": "ソウル交通公社「역사공중화장실정보」（ソウル・オープンデータ広場 OA-22501、利用制限なし）"
+  "lic.toiletMetro": "ソウル交通公社「역사공중화장실정보」（ソウル・オープンデータ広場 OA-22501、利用制限なし）",
+  "toilet.private": "民間開放",
+  "toilet.kind.none": "トイレ",
+  "toilet.kind.wc": "公衆トイレ",
+  "toilet.kind.public": "公共施設",
+  "toilet.kind.park": "公園・川沿い",
+  "toilet.kind.office": "オフィスビル",
+  "toilet.kind.shop": "店舗など",
+  "toilet.kind.gas": "ガソリンスタンド",
+  "toilet.kind.subway": "地下鉄駅",
+  "toilet.kind.sports": "スポーツ施設",
+  "toilet.kind.clinic": "病院・医院",
+  "toilet.kind.religion": "宗教施設",
+  "toilet.kind.transport": "交通施設",
+  "toilet.kind.school": "教育施設",
+  "toilet.kind.culture": "文化施設",
+  "toilet.kind.housing": "住宅施設",
+  "toilet.kind.private": "民間開放トイレ"
 }

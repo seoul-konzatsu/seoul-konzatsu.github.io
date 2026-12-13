@@ -228,13 +228,22 @@ function ToiletRow({ x, d }: { x: Toilet; d: number }) {
   else if (x.st?.gate === 'out') badges.push(t('toilet.gateOut'));
   else if (x.st) badges.push(t('toilet.station'));
   if (x.h.t === 'all') badges.push(t('toilet.h24'));
+  // 種類が無い民間開放は、大きいラベルを「民間開放トイレ」にするのでバッジは重ねない
+  const kindLabel = x.k ? t(`toilet.kind.${x.k}`) : t(x.pv ? 'toilet.kind.private' : 'toilet.kind.none');
+  if (x.pv && x.k) badges.push(t('toilet.private'));
   if (x.acc) badges.push(t('toilet.acc'));
   const place = x.st ? stPlace(x.st) : '';
   return (
     <li class="trow">
       <div class="trow-top">
-        <span class="trow-name" lang="ko">
-          {x.n}
+        <span class="trow-name">
+          {/* 大きく日本語（場所の種類）、小さく韓国語の名前（現地の看板・NAVER Map と照らし合わせる用） */}
+          <span class="trow-ja">{x.st ? x.n : kindLabel}</span>
+          {!x.st && (
+            <span class="trow-ko" lang="ko">
+              {x.n}
+            </span>
+          )}
         </span>
         <span class="trow-dist num">{fmtDist(d)}</span>
       </div>

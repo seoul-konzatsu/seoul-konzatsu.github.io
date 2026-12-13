@@ -19,9 +19,32 @@ export interface Toilet {
   h: Hours;
   /** 障害者用（多目的）トイレがある（データに書いてある時だけ） */
   acc?: true;
+  /** 公衆トイレのある場所の種類（ソウル市データの「소재지 용도」。書いていなければ無し） */
+  k?: ToiletKind;
+  /** 民間の建物を開放しているトイレ（ソウル市データの「유형」が 민간개방） */
+  pv?: true;
   /** 駅のトイレ（ソウル交通公社）: 路線・改札の内外・階・近い出口 */
   st?: { line: string; gate?: 'in' | 'out'; floor?: string; exit?: string };
 }
+
+/** ソウル市データの「소재지 용도」→ 短いコード。画面で日本語のラベルにする。表に無い値（기타 など）は付けない */
+export const TOILET_KINDS = {
+  공중화장실: 'wc',
+  공공시설: 'public',
+  '공원 및 하천변': 'park',
+  업무시설: 'office',
+  근생시설: 'shop',
+  '주유소 및 충전소': 'gas',
+  지하철: 'subway',
+  체육시설: 'sports',
+  병의원: 'clinic',
+  종교시설: 'religion',
+  교통시설: 'transport',
+  교육시설: 'school',
+  문화시설: 'culture',
+  주거시설: 'housing',
+} as const;
+export type ToiletKind = (typeof TOILET_KINDS)[keyof typeof TOILET_KINDS];
 
 export interface ToiletData {
   /** 収集した時刻（ISO） */

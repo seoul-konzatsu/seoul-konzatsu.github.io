@@ -10,7 +10,7 @@
 // 認証キー（SEOUL_API_KEY）は表示しない・出力に入れない。
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { distanceM, inSeoul, parseHours, type Toilet, type ToiletData } from '../shared/toilets.ts';
+import { distanceM, inSeoul, parseHours, TOILET_KINDS, type Toilet, type ToiletData } from '../shared/toilets.ts';
 
 const out = process.argv[2];
 if (!out) throw new Error('出力先を指定してください');
@@ -99,6 +99,9 @@ for (const r of raw) {
   seen.add(k);
   const t: Toilet & { kind: string; key: string } = { n, la: +la.toFixed(6), lo: +lo.toFixed(6), g: clean(r.GU_NAME), h: parseHours(r.VALUE_02), kind: clean(r.VALUE_08), key: k };
   if (clean(r.VALUE_05).replace(/\|/g, '')) t.acc = true;
+  const kind = TOILET_KINDS[clean(r.VALUE_08).replace(/\|/g, '').trim() as keyof typeof TOILET_KINDS];
+  if (kind) t.k = kind;
+  if (clean(r.VALUE_01).replace(/\|/g, '').trim() === '민간개방') t.pv = true;
   pub.push(t);
 }
 Object.assign(stat, { noCoord, outside, dup, pubKept: pub.length });
