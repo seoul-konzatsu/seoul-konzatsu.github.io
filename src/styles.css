@@ -1677,3 +1677,23 @@ input {
   color: var(--brand);
   font-weight: 700;
 }
+.ctl-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0;
+}
+.ctl-tag {
+  padding: 0 6px;
+  border: 1px solid var(--brand);
+  border-radius: var(--r-s);
+  color: var(--brand);
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  line-height: 20px;
+}
+.ctl-ja {
+  margin-top: 4px;
+  white-space: pre-line;
+  line-height: 1.5;
+}

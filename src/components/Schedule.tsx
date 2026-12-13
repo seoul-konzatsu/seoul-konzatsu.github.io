@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { CATEGORY_JA } from '../../shared/events.ts';
+import { CATEGORY_JA, controlLabels } from '../../shared/events.ts';
 import { fmtControlTime, fmtPeriod, scheduleOf, useEvents } from '../lib/events.ts';
 import { IconExternal } from './Icons.tsx';
 import { t } from '../i18n/index.ts';
@@ -33,9 +33,24 @@ export function Schedule({ code, now }: { code: string; now: number }) {
               {controls.map((c, i) => (
                 <li key={i}>
                   <p class="ctl-time num">{fmtControlTime(c, now)}</p>
+                  {controlLabels(c.ko).length > 0 && (
+                    <p class="ctl-tags">
+                      {controlLabels(c.ko).map((l) => (
+                        <span key={l} class="ctl-tag">
+                          {l}
+                        </span>
+                      ))}
+                    </p>
+                  )}
                   <p class="ctl-ko" lang="ko">
                     {c.ko}
                   </p>
+                  {c.ja && (
+                    <p class="ctl-ja">
+                      {c.ja}
+                      <small class="ev-mt">{t('sched.mt')}</small>
+                    </p>
+                  )}
                   {c.en && (
                     <p class="ctl-en" lang="en">
                       {c.en}
@@ -63,7 +78,7 @@ export function Schedule({ code, now }: { code: string; now: number }) {
                       )}
                     </span>
                     <span class="ev-meta meta">
-                      <span class="num">{fmtPeriod(e, now)}</span>
+                      <span class="num">{fmtPeriod(e, now) ?? t('sched.permanent')}</span>
                       {e.free !== undefined && <span>{e.free ? t('sched.free') : t('sched.paid')}</span>}
                       {e.cat && <span lang={CATEGORY_JA[e.cat] ? 'ja' : 'ko'}>{CATEGORY_JA[e.cat] ?? e.cat}</span>}
                     </span>

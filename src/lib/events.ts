@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { CONTROLS_MAX_AGE_MS, CULTURE_MAX_AGE_MS, kstDate, type Control, type CultureEvent, type EventsData } from '../../shared/events.ts';
+import { CONTROLS_MAX_AGE_MS, CULTURE_MAX_AGE_MS, isPermanent, kstDate, type Control, type CultureEvent, type EventsData } from '../../shared/events.ts';
 
 /** 「このエリアの予定」のデータ（自分たちのサイトの静的 JSON。3 時間ごとに作り直す） */
 let cache: Promise<EventsData> | null = null;
@@ -53,8 +53,14 @@ export function scheduleOf(d: EventsData, code: string, now: number): AreaSchedu
   const events = fresh(d.cultureAt, CULTURE_MAX_AGE_MS)
     ? d.events
         .filter((e) => e.a.includes(code) && e.e >= today)
-        // 開催中を先に、それから始まる日の順
-        .sort((x, y) => Number(x.s > today) - Number(y.s > today) || x.s.localeCompare(y.s) || x.e.localeCompare(y.e))
+        // 期間のあるものを先に（常設は後ろ）。その中で開催中を先に、それから始まる日の順
+        .sort(
+          (x, y) =>
+            Number(isPermanent(x)) - Number(isPermanent(y)) ||
+            Number(x.s > today) - Number(y.s > today) ||
+            x.s.localeCompare(y.s) ||
+            x.e.localeCompare(y.e),
+        )
     : null;
   return { controls, events };
 }
@@ -81,8 +87,9 @@ export function fmtControlTime(c: Control, now: number): string {
   return `${md(sd)} ${st}〜${md(ed)} ${et}`;
 }
 
-/** 「12/11〜1/31」。今年以外の年が入る時は年も付ける。1 日だけなら「1/21」 */
-export function fmtPeriod(e: CultureEvent, now: number): string {
+/** 常設なら null（画面では「常設」）。「12/11〜1/31」。今年以外の年が入る時は年も付ける。1 日だけなら「1/21」 */
+export function fmtPeriod(e: CultureEvent, now: number): string | null {
+  if (isPermanent(e)) return null;
   const y = kstDate(now).slice(0, 4);
   const one = (d: string) => (d.slice(0, 4) === y ? md(d) : `${d.slice(0, 4)}/${md(d)}`);
   return e.s === e.e ? one(e.s) : `${one(e.s)}〜${one(e.e)}`;

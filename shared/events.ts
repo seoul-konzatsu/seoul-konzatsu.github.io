@@ -12,6 +12,8 @@ export interface Control {
   ko: string;
   /** 英語の原文（データにある時だけ） */
   en?: string;
+  /** 内容の日本語（機械翻訳。訳せなかった時は無い） */
+  ja?: string;
   /** 領域に入っている場所のコード */
   a: string[];
 }
@@ -49,6 +51,22 @@ export interface EventsData {
 export const CONTROLS_MAX_AGE_MS = 7 * 3600_000;
 /** これより古いイベントの一覧は出さない */
 export const CULTURE_MAX_AGE_MS = 3 * 24 * 3600_000;
+
+/**
+ * 交通規制の文に出てくる言葉の固定の訳（辞書）。原文にその言葉がある時だけラベルとして出す。
+ * 集会の目的・主催などは判断しない（言葉があるかどうかだけ）。
+ */
+export const CONTROL_TERMS: { re: RegExp; ja: string }[] = [
+  { re: /차\s*없는\s*거리/, ja: '歩行者天国' },
+  { re: /집회/, ja: '集会' },
+  { re: /행사/, ja: 'イベント' },
+  { re: /훈련/, ja: '訓練' },
+  { re: /통제/, ja: '通行規制' },
+];
+export const controlLabels = (ko: string): string[] => CONTROL_TERMS.filter((x) => x.re.test(ko)).map((x) => x.ja);
+
+/** 終了日がこの範囲なら、実質的に期限のない「常設」（データでは 2099-12-31 など）。2100 年より後は入力の誤りかもしれないので日付のまま */
+export const isPermanent = (e: { e: string }): boolean => e.e >= '2090-01-01' && e.e <= '2100-12-31';
 
 /** 分類（CODENAME）の日本語ラベル。ここに無い分類は韓国語のまま出す */
 export const CATEGORY_JA: Record<string, string> = {

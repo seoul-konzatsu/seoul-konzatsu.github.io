@@ -141,49 +141,51 @@ async function collectCulture(): Promise<CultureEvent[]> {
   return list.sort((x, y) => x.s.localeCompare(y.s) || x.t.localeCompare(y.t));
 }
 
-// ---- 行事名の翻訳（DeepL。同じ行事名は前回の訳を使い、訳し直さない） ----
+// ---- 翻訳（DeepL）: 行事名と交通規制の文。同じ文は前回の訳を使い、訳し直さない ----
 /** 1 回の実行で DeepL に送る文字数の上限（無料枠は月 50 万字） */
 const MAX_CHARS_PER_RUN = 30_000;
-async function translate(events: CultureEvent[]): Promise<boolean> {
+type Translatable = { src: string; ja?: string };
+async function translate(items: Translatable[]): Promise<boolean> {
   const cache = new Map<string, string>();
   for (const ev of prev?.events ?? []) if (ev.ja) cache.set(ev.t, ev.ja);
-  for (const ev of events) if (cache.has(ev.t)) ev.ja = cache.get(ev.t);
-  const todo = [...new Set(events.filter((ev) => !ev.ja).map((ev) => ev.t))];
-  stat.titlesCached = new Set(events.filter((ev) => ev.ja).map((ev) => ev.t)).size;
-  stat.titlesToTranslate = todo.length;
-  if (!deeplKey) return events.some((ev) => ev.ja);
-  const host = deeplKey.endsWith(':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com';
-  let sent = 0;
-  for (let i = 0; i < todo.length; i += 50) {
-    const batch: string[] = [];
-    for (const t of todo.slice(i, i + 50)) {
-      if (sent + t.length > MAX_CHARS_PER_RUN) break;
-      batch.push(t);
-      sent += t.length;
+  for (const c of prev?.controls ?? []) if (c.ja) cache.set(c.ko, c.ja);
+  const todo = [...new Set(items.filter((x) => !cache.has(x.src)).map((x) => x.src))];
+  stat.textsCached = items.length - items.filter((x) => !cache.has(x.src)).length;
+  stat.textsToTranslate = todo.length;
+  if (deeplKey) {
+    const host = deeplKey.endsWith(':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com';
+    let sent = 0;
+    for (let i = 0; i < todo.length; i += 50) {
+      const batch: string[] = [];
+      for (const t of todo.slice(i, i + 50)) {
+        if (sent + t.length > MAX_CHARS_PER_RUN) break;
+        batch.push(t);
+        sent += t.length;
+      }
+      if (!batch.length) break;
+      try {
+        const r = await fetch(`${host}/v2/translate`, {
+          method: 'POST',
+          headers: { Authorization: `DeepL-Auth-Key ${deeplKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: batch, source_lang: 'KO', target_lang: 'JA', preserve_formatting: true }),
+          signal: AbortSignal.timeout(60_000),
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const j = (await r.json()) as { translations: { text: string }[] };
+        batch.forEach((t, k) => {
+          const ja = j.translations[k]?.text?.trim();
+          if (ja) cache.set(t, ja);
+        });
+      } catch (e) {
+        // 翻訳できなくても韓国語だけで出す
+        console.log(`::warning::DeepL で翻訳できませんでした: ${hide(String(e)).slice(0, 160)}`);
+        break;
+      }
     }
-    if (!batch.length) break;
-    try {
-      const r = await fetch(`${host}/v2/translate`, {
-        method: 'POST',
-        headers: { Authorization: `DeepL-Auth-Key ${deeplKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: batch, source_lang: 'KO', target_lang: 'JA' }),
-        signal: AbortSignal.timeout(60_000),
-      });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const j = (await r.json()) as { translations: { text: string }[] };
-      batch.forEach((t, k) => {
-        const ja = j.translations[k]?.text?.trim();
-        if (ja) cache.set(t, ja);
-      });
-    } catch (e) {
-      // 翻訳できなくても韓国語だけで出す
-      console.log(`::warning::DeepL で翻訳できませんでした: ${hide(String(e)).slice(0, 160)}`);
-      break;
-    }
+    stat.charsSentToDeepL = sent;
   }
-  stat.charsSentToDeepL = sent;
-  for (const ev of events) if (!ev.ja && cache.has(ev.t)) ev.ja = cache.get(ev.t);
-  return events.some((ev) => ev.ja);
+  for (const x of items) if (cache.has(x.src)) x.ja = cache.get(x.src);
+  return items.some((x) => x.ja);
 }
 
 // ---- まとめる（片方が失敗しても、もう片方と前回のデータで出す） ----
@@ -218,7 +220,18 @@ if (cultureFresh && prev) {
     }
   }
 }
-if (await translate(data.events)) data.mt = 'DeepL';
+{
+  const items = [...data.events.map((ev) => ({ src: ev.t, ev })), ...data.controls.map((c) => ({ src: c.ko, c }))] as (Translatable & {
+    ev?: CultureEvent;
+    c?: Control;
+  })[];
+  if (await translate(items)) data.mt = 'DeepL';
+  for (const x of items) {
+    if (!x.ja) continue;
+    if (x.ev) x.ev.ja = x.ja;
+    if (x.c) x.c.ja = x.ja;
+  }
+}
 
 const json = JSON.stringify(data);
 if ((key && json.includes(key)) || (deeplKey && json.includes(deeplKey))) throw new Error('認証キーが出力に含まれています');
