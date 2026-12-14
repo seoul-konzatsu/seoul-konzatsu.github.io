@@ -172,11 +172,11 @@ export default defineConfig(({ mode }) => {
         registerType: 'autoUpdate',
         // 登録は src/lib/sw.ts で行う（失敗しても画面に影響しないよう、エラーを拾う）
         injectRegister: false,
-        includeAssets: ['icons/*.png', 'icons/*.svg'],
+        includeAssets: ['icons/*.png', 'icons/*.svg', 'mascot.svg', 'qr.svg'],
         manifest: {
-          name: 'ソウル混雑予報',
-          short_name: 'ソウル混雑',
-          description: 'ソウル主要121か所のいまの混雑と12時間先までの予報',
+          name: 'あなたの「ソウル」メイト',
+          short_name: 'ソウルメイト',
+          description: 'ソウル旅行のおともに。いまの混雑と予報、近くのトイレ、住所の韓国語変換、エリアの予定。',
           lang: 'ja',
           start_url: '.',
           scope: '.',
@@ -186,11 +186,13 @@ export default defineConfig(({ mode }) => {
           icons: [
             { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
             { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-            { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+            { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         },
         workbox: {
           globPatterns: ['**/*.{js,mjs,css,html,svg,png,geojson}'],
+          // 共有用の画像はアプリでは使わないので端末に保存しない
+          globIgnores: ['og.png'],
           navigateFallbackDenylist: [/\/data\//],
           runtimeCaching: [
             {

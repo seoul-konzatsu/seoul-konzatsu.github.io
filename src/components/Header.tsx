@@ -9,6 +9,7 @@ export function Header(_: { back?: boolean } = {}) {
   return (
     <header class="hd">
       <a class="hd-title" href="#/">
+        <img class="hd-mascot" src={`${import.meta.env.BASE_URL}mascot.svg`} width={28} height={28} alt={t('app.mascotAlt')} />
         {t('app.name')}
       </a>
       <a class="hd-contact" href={CONTACT_URL} target="_blank" rel="noopener noreferrer">

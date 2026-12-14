@@ -91,7 +91,10 @@ export function HomeView({ data, now }: { data: AppData; now: number }) {
     <div class="page">
       <Header />
       <main class="main dense">
-        <p class="intro">{t('home.intro')}</p>
+        <p class="intro">
+          <img class="intro-mascot" src={`${import.meta.env.BASE_URL}mascot.svg`} width={36} height={36} alt={t('app.mascotAlt')} />
+          <span>{t('home.intro')}</span>
+        </p>
         <form class="search" role="search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); }}>
           <IconSearch />
           <input
