@@ -22,6 +22,8 @@
   --pad: 16px;
   --fixed-h: 52px;
   --tab-h: 56px;
+  /* 本文の列の幅（PC では少し広く） */
+  --col: 480px;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   color-scheme: light;
@@ -91,7 +93,7 @@ input {
 }
 
 .phone {
-  max-width: 480px;
+  max-width: var(--col);
   min-height: 100dvh;
   margin: 0 auto;
   background: var(--bg);
@@ -131,9 +133,23 @@ input {
   color: #fff;
 }
 .hd-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
   font-size: var(--fs-sec);
   font-weight: 700;
   text-decoration: none;
+  white-space: nowrap;
+}
+/* 濃い緑の上でも見えるよう、明るい丸の中に */
+.hd-mascot {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--bg);
 }
 /* ご意見・お問い合わせ: 小さな文字 + アイコン（押せる高さは 44px 確保） */
 .hd-contact {
@@ -871,7 +887,7 @@ input {
   bottom: 0;
   z-index: 30;
   width: 100%;
-  max-width: 480px;
+  max-width: var(--col);
   transform: translateX(-50%);
   display: grid;
   /* 項目の数に合わせて等幅（3 つでも 4 つでも） */
@@ -1696,4 +1712,98 @@ input {
   margin-top: 4px;
   white-space: pre-line;
   line-height: 1.5;
+}
+
+/* ---- ホーム: ひとことの横のカッチ ---- */
+.intro {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.intro-mascot {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+
+/* ---- PC ---- */
+.pc-side {
+  display: none;
+}
+@media (min-width: 768px) {
+  :root {
+    --col: 600px;
+  }
+  /* 地図は広く */
+  .phone.route-map,
+  .route-map .tabbar {
+    max-width: min(1200px, 100%);
+  }
+}
+@media (min-width: 1024px) {
+  .pc-side {
+    position: fixed;
+    top: 96px;
+    left: calc(50% + var(--col) / 2 + 16px);
+    width: 180px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 16px 12px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    text-align: center;
+    font-size: var(--fs-meta);
+    font-weight: 700;
+  }
+  .pc-qr {
+    width: 128px;
+    height: 128px;
+  }
+}
+
+/* ---- フッター: プライバシー ---- */
+.foot-privacy h2 {
+  font-size: var(--fs-meta);
+  font-weight: 700;
+}
+.foot-privacy ul {
+  margin: 2px 0 0;
+  padding-left: 1.2em;
+}
+
+/* ---- 狭い画面（〜359px）: 名前が長くなったので、ヘッダーとホームの見出しを詰める ---- */
+@media (max-width: 359px) {
+  .hd {
+    padding-left: 12px;
+  }
+  .hd-title {
+    gap: 4px;
+    font-size: 14px;
+  }
+  .hd-mascot {
+    width: 24px;
+    height: 24px;
+  }
+  .hd-contact {
+    max-width: 92px;
+  }
+  /* 「いま行きやすい定番スポット」を割らず、時刻は下の行へ */
+  .picks-head {
+    flex-wrap: wrap;
+  }
+  .picks h2 {
+    white-space: nowrap;
+  }
+}
+/* 〜413px: 場所名を「…」で切らずに 2 行まで折り返す */
+@media (max-width: 413px) {
+  .hrow-name {
+    overflow: visible;
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
 }

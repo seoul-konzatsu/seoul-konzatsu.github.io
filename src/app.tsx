@@ -130,7 +130,20 @@ export function App() {
       )}
       {body}
       {!full && <TabBar route={route.name} />}
+      {!full && route.name !== 'map' && <PcSide />}
     </div>
+  );
+}
+
+/** PC（幅 1024px 以上）だけ: 右側にカッチと、スマホで開くための QR コード（CSS で出し分け） */
+function PcSide() {
+  const url = 'https://seoul-konzatsu.github.io/';
+  return (
+    <aside class="pc-side" aria-label={t('pc.phone')}>
+      <img src={`${import.meta.env.BASE_URL}mascot.svg`} width={72} height={66} alt={t('app.mascotAlt')} />
+      <p>{t('pc.phone')}</p>
+      <img class="pc-qr" src={`${import.meta.env.BASE_URL}qr.svg`} width={128} height={128} alt={t('pc.qrAlt', { url })} loading="lazy" />
+    </aside>
   );
 }
 
