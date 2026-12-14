@@ -17,13 +17,30 @@ const runStarted = Number(env.RUN_STARTED) * 1000;
 const POLL_MS = 30_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * GitHub API。502・503・504・429・接続タイムアウトなど一時的な失敗は、間をあけて 5 回まで試す
+ * （実測: 2026-12-13〜14 に 502 と api.github.com への接続タイムアウトで「turn」が失敗していた）
+ */
 async function api(path: string): Promise<any> {
-  const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
-    headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!res.ok) throw new Error(`GitHub API ${res.status} ${path}`);
-  return res.json();
+  const TRIES = 5;
+  for (let i = 1; ; i++) {
+    let retry = false;
+    try {
+      const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
+        headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (res.ok) return res.json();
+      retry = res.status >= 500 || res.status === 429;
+      throw new Error(`GitHub API ${res.status} ${path}`);
+    } catch (e) {
+      // fetch 自体の失敗（接続できない・タイムアウト）も一時的なものとして扱う
+      if (!(e instanceof Error && e.message.startsWith('GitHub API '))) retry = true;
+      if (!retry || i >= TRIES) throw e;
+      console.log(`GitHub API の一時的な失敗（${i}/${TRIES}）: ${e instanceof Error ? e.message : e}。${5 * i} 秒後にもう一度`);
+      await sleep(5_000 * i);
+    }
+  }
 }
 
 function out(go: boolean, reason: string) {
@@ -63,6 +80,12 @@ async function state() {
 }
 
 if (!Number.isFinite(runStarted) || runStarted <= 0) throw new Error('RUN_STARTED is not set');
+// やり直しても GitHub API が使えない時は、この回を見送る（前回の収集時刻が分からないまま収集すると 15 分の間隔を守れないため）。
+// 実行全体を失敗にはせず、次の回でまた調べる
+process.on('uncaughtException', (e) => {
+  console.log(`::warning::GitHub API が使えないので、この回は見送ります: ${e instanceof Error ? e.message : e}`);
+  out(false, 'GitHub API が使えない');
+});
 for (;;) {
   const now = Date.now();
   if (now - runStarted > budgetMs) out(false, `この実行の持ち時間 ${budgetMs / 60_000} 分を過ぎた`);
